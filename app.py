@@ -290,14 +290,17 @@ def init_and_sync_sqlite():
 def index():
     """
     Serves the main single-page QuantPulse analytics HTML directly via `send_file`
-    so Jinja2 never misinterprets JavaScript template braces as template syntax.
+    (checking root `index.html` first for GitHub Pages parity, then `templates/index.html`).
     """
+    root_index = os.path.join(BASE_DIR, "index.html")
+    if os.path.exists(root_index):
+        return send_file(root_index, mimetype="text/html")
     if os.path.exists(INDEX_HTML_PATH):
         return send_file(INDEX_HTML_PATH, mimetype="text/html")
     fallback_path = os.path.join(BASE_DIR, "stock_etf_analytics.html")
     if os.path.exists(fallback_path):
         return send_file(fallback_path, mimetype="text/html")
-    return "QuantPulse index.html not found in templates/ directory.", 404
+    return "QuantPulse index.html not found.", 404
 
 
 @app.route("/holding.txt", methods=["GET"])
