@@ -1,7 +1,6 @@
-# =============================================================================
 # QuantPulse Persistent Watchlist File (holding.txt)
-# =============================================================================
-# Every ETF or Stock added in the app is automatically saved here so you do not
-# have to re-add them during testing or across code updates.
 # Format: TICKER,ASSET_TYPE,NAME
-# =============================================================================
+SCHB,ETF,Schwab U.S. Broad Market ETF
+VOO,ETF,Vanguard S&P 500 ETF
+QQQ,ETF,Invesco QQQ Trust Series 1
+SCHD,ETF,Schwab U.S. Dividend Equity ETF
