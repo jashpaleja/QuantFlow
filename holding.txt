@@ -1,0 +1,7 @@
+# =============================================================================
+# QuantPulse Persistent Watchlist File (holding.txt)
+# =============================================================================
+# Every ETF or Stock added in the app is automatically saved here so you do not
+# have to re-add them during testing or across code updates.
+# Format: TICKER,ASSET_TYPE,NAME
+# =============================================================================
