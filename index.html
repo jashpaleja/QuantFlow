@@ -125,6 +125,17 @@
       </button>
     </div>
 
+    <!-- Real-Data Only Notice Banner (Shown when live Yahoo Finance data is unavailable) -->
+    <div id="liveDataWarningBanner" class="hidden rounded-2xl bg-rose-500/10 border border-rose-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-semibold text-rose-300">Live Yahoo Finance data unavailable for <span id="missingTickersList"></span></h2>
+        <p class="text-xs text-rose-200/80 mt-0.5">Market data could not be loaded right now. Click Retry Sync to fetch the latest prices.</p>
+      </div>
+      <button id="retryLiveSyncBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0">
+        Retry Live Sync
+      </button>
+    </div>
+
     <!-- KPI Summary Strip -->
     <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
@@ -468,61 +479,34 @@
         "SCHD,ETF,Schwab U.S. Dividend Equity ETF"
       ].join("\n");
 
+      // Ticker metadata catalog (names & types only — ZERO hardcoded or synthetic prices)
       const CATALOG = {
-        "SPY":   { ticker: "SPY",   name: "SPDR S&P 500 ETF Trust", asset_type: "ETF", category: "US Large Cap Blend", expense_ratio: 0.09, dividend_yield: 1.24, base_price: 773.09, annual_drift: 0.128, annual_vol: 0.168, factor_weights: { mkt: 1.00, tech: 0.15, rate: -0.05, gold: 0.02, intl: 0.05 } },
-        "SCHB":  { ticker: "SCHB",  name: "Schwab U.S. Broad Market ETF", asset_type: "ETF", category: "US Total Market", expense_ratio: 0.03, dividend_yield: 1.05, base_price: 29.69, annual_drift: 0.126, annual_vol: 0.171, factor_weights: { mkt: 0.99, tech: 0.16, rate: -0.06, gold: 0.02, intl: 0.05 } },
-        "SCHX":  { ticker: "SCHX",  name: "Schwab U.S. Large-Cap ETF", asset_type: "ETF", category: "US Large Cap Blend", expense_ratio: 0.03, dividend_yield: 1.12, base_price: 30.42, annual_drift: 0.129, annual_vol: 0.169, factor_weights: { mkt: 0.995, tech: 0.16, rate: -0.05, gold: 0.02, intl: 0.05 } },
-        "SCHG":  { ticker: "SCHG",  name: "Schwab U.S. Large-Cap Growth ETF", asset_type: "ETF", category: "US Large Cap Growth", expense_ratio: 0.04, dividend_yield: 0.42, base_price: 35.86, annual_drift: 0.162, annual_vol: 0.212, factor_weights: { mkt: 0.85, tech: 0.60, rate: -0.14, gold: 0.00, intl: 0.03 } },
-        "SCHF":  { ticker: "SCHF",  name: "Schwab International Equity ETF", asset_type: "ETF", category: "Foreign Large Blend", expense_ratio: 0.06, dividend_yield: 2.95, base_price: 27.21, annual_drift: 0.081, annual_vol: 0.168, factor_weights: { mkt: 0.68, tech: 0.05, rate: -0.02, gold: 0.10, intl: 0.72 } },
-        "SCHA":  { ticker: "SCHA",  name: "Schwab U.S. Small-Cap ETF", asset_type: "ETF", category: "US Small Cap Blend", expense_ratio: 0.04, dividend_yield: 1.32, base_price: 32.67, annual_drift: 0.102, annual_vol: 0.222, factor_weights: { mkt: 0.86, tech: 0.08, rate: -0.12, gold: 0.03, intl: 0.08 } },
-        "SCHZ":  { ticker: "SCHZ",  name: "Schwab U.S. Aggregate Bond ETF", asset_type: "ETF", category: "US Intermediate Core Bond", expense_ratio: 0.03, dividend_yield: 3.68, base_price: 22.27, annual_drift: 0.035, annual_vol: 0.068, factor_weights: { mkt: -0.05, tech: -0.04, rate: 0.88, gold: 0.18, intl: 0.00 } },
-        "VOO":   { ticker: "VOO",   name: "Vanguard S&P 500 ETF", asset_type: "ETF", category: "US Large Cap Blend", expense_ratio: 0.03, dividend_yield: 1.28, base_price: 710.72, annual_drift: 0.1286, annual_vol: 0.168, factor_weights: { mkt: 0.998, tech: 0.15, rate: -0.05, gold: 0.02, intl: 0.05 } },
-        "QQQ":   { ticker: "QQQ",   name: "Invesco QQQ Trust Series 1", asset_type: "ETF", category: "US Large Cap Growth / Tech", expense_ratio: 0.20, dividend_yield: 0.58, base_price: 725.20, annual_drift: 0.168, annual_vol: 0.224, factor_weights: { mkt: 0.82, tech: 0.65, rate: -0.15, gold: 0.00, intl: 0.02 } },
-        "QQQM":  { ticker: "QQQM",  name: "Invesco NASDAQ 100 ETF", asset_type: "ETF", category: "US Large Cap Growth / Tech", expense_ratio: 0.15, dividend_yield: 0.63, base_price: 298.64, annual_drift: 0.1685, annual_vol: 0.224, factor_weights: { mkt: 0.82, tech: 0.65, rate: -0.15, gold: 0.00, intl: 0.02 } },
-        "SCHD":  { ticker: "SCHD",  name: "Schwab U.S. Dividend Equity ETF", asset_type: "ETF", category: "US Large Cap Dividend Value", expense_ratio: 0.06, dividend_yield: 3.48, base_price: 34.66, annual_drift: 0.112, annual_vol: 0.149, factor_weights: { mkt: 0.78, tech: -0.22, rate: 0.08, gold: 0.04, intl: 0.05 } },
-        "TLT":   { ticker: "TLT",   name: "iShares 20+ Year Treasury Bond ETF", asset_type: "ETF", category: "Long-Term US Government Bonds", expense_ratio: 0.15, dividend_yield: 4.15, base_price: 80.24, annual_drift: 0.032, annual_vol: 0.172, factor_weights: { mkt: -0.18, tech: -0.10, rate: 0.95, gold: 0.25, intl: -0.05 } },
-        "GLD":   { ticker: "GLD",   name: "SPDR Gold Shares", asset_type: "ETF", category: "Precious Metals", expense_ratio: 0.40, dividend_yield: 0.00, base_price: 378.95, annual_drift: 0.098, annual_vol: 0.151, factor_weights: { mkt: 0.06, tech: 0.02, rate: 0.28, gold: 0.96, intl: 0.12 } },
-        "VTI":   { ticker: "VTI",   name: "Vanguard Total Stock Market ETF", asset_type: "ETF", category: "US Total Market", expense_ratio: 0.03, dividend_yield: 1.31, base_price: 379.15, annual_drift: 0.125, annual_vol: 0.172, factor_weights: { mkt: 0.99, tech: 0.16, rate: -0.06, gold: 0.02, intl: 0.06 } },
-        "VXUS":  { ticker: "VXUS",  name: "Vanguard Total International Stock ETF", asset_type: "ETF", category: "Global Ex-US Equities", expense_ratio: 0.05, dividend_yield: 3.05, base_price: 84.00, annual_drift: 0.076, annual_vol: 0.169, factor_weights: { mkt: 0.68, tech: 0.05, rate: -0.02, gold: 0.12, intl: 0.72 } },
-        "NVDA":  { ticker: "NVDA",  name: "NVIDIA Corporation", asset_type: "Stock", category: "Semiconductors & AI", expense_ratio: 0.00, dividend_yield: 0.03, base_price: 221.97, annual_drift: 0.345, annual_vol: 0.465, factor_weights: { mkt: 0.85, tech: 0.95, rate: -0.20, gold: 0.00, intl: 0.10 } },
-        "AAPL":  { ticker: "AAPL",  name: "Apple Inc.", asset_type: "Stock", category: "Consumer Technology", expense_ratio: 0.00, dividend_yield: 0.44, base_price: 343.99, annual_drift: 0.195, annual_vol: 0.268, factor_weights: { mkt: 0.82, tech: 0.62, rate: -0.10, gold: 0.02, intl: 0.08 } },
-        "MSFT":  { ticker: "MSFT",  name: "Microsoft Corporation", asset_type: "Stock", category: "Enterprise Cloud & AI", expense_ratio: 0.00, dividend_yield: 0.72, base_price: 532.95, annual_drift: 0.205, annual_vol: 0.252, factor_weights: { mkt: 0.84, tech: 0.68, rate: -0.12, gold: 0.01, intl: 0.06 } },
-        "AMZN":  { ticker: "AMZN",  name: "Amazon.com, Inc.", asset_type: "Stock", category: "Cloud & E-Commerce", expense_ratio: 0.00, dividend_yield: 0.00, base_price: 262.37, annual_drift: 0.198, annual_vol: 0.295, factor_weights: { mkt: 0.80, tech: 0.70, rate: -0.16, gold: 0.00, intl: 0.05 } },
-        "GOOGL": { ticker: "GOOGL", name: "Alphabet Inc. Class A", asset_type: "Stock", category: "Digital Search, AI & Cloud", expense_ratio: 0.00, dividend_yield: 0.45, base_price: 334.76, annual_drift: 0.185, annual_vol: 0.278, factor_weights: { mkt: 0.81, tech: 0.64, rate: -0.12, gold: 0.02, intl: 0.07 } },
-        "META":  { ticker: "META",  name: "Meta Platforms, Inc.", asset_type: "Stock", category: "Social Platforms & AI", expense_ratio: 0.00, dividend_yield: 0.31, base_price: 697.52, annual_drift: 0.215, annual_vol: 0.345, factor_weights: { mkt: 0.82, tech: 0.72, rate: -0.14, gold: 0.00, intl: 0.06 } },
-        "TSLA":  { ticker: "TSLA",  name: "Tesla, Inc.", asset_type: "Stock", category: "EVs & Autonomy", expense_ratio: 0.00, dividend_yield: 0.00, base_price: 386.47, annual_drift: 0.285, annual_vol: 0.525, factor_weights: { mkt: 0.85, tech: 0.80, rate: -0.22, gold: 0.00, intl: 0.08 } }
+        "SPY":   { ticker: "SPY",   name: "SPDR S&P 500 ETF Trust", asset_type: "ETF", expense_ratio: 0.09, dividend_yield: 1.24 },
+        "SCHB":  { ticker: "SCHB",  name: "Schwab U.S. Broad Market ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.08 },
+        "SCHX":  { ticker: "SCHX",  name: "Schwab U.S. Large-Cap ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.12 },
+        "SCHG":  { ticker: "SCHG",  name: "Schwab U.S. Large-Cap Growth ETF", asset_type: "ETF", expense_ratio: 0.04, dividend_yield: 0.42 },
+        "SCHF":  { ticker: "SCHF",  name: "Schwab International Equity ETF", asset_type: "ETF", expense_ratio: 0.06, dividend_yield: 2.95 },
+        "SCHA":  { ticker: "SCHA",  name: "Schwab U.S. Small-Cap ETF", asset_type: "ETF", expense_ratio: 0.04, dividend_yield: 1.32 },
+        "SCHZ":  { ticker: "SCHZ",  name: "Schwab U.S. Aggregate Bond ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 3.68 },
+        "VOO":   { ticker: "VOO",   name: "Vanguard S&P 500 ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.06 },
+        "QQQ":   { ticker: "QQQ",   name: "Invesco QQQ Trust Series 1", asset_type: "ETF", expense_ratio: 0.20, dividend_yield: 0.45 },
+        "QQQM":  { ticker: "QQQM",  name: "Invesco NASDAQ 100 ETF", asset_type: "ETF", expense_ratio: 0.15, dividend_yield: 0.63 },
+        "SCHD":  { ticker: "SCHD",  name: "Schwab U.S. Dividend Equity ETF", asset_type: "ETF", expense_ratio: 0.06, dividend_yield: 3.48 },
+        "TLT":   { ticker: "TLT",   name: "iShares 20+ Year Treasury Bond ETF", asset_type: "ETF", expense_ratio: 0.15, dividend_yield: 4.15 },
+        "GLD":   { ticker: "GLD",   name: "SPDR Gold Shares", asset_type: "ETF", expense_ratio: 0.40, dividend_yield: 0.00 },
+        "VTI":   { ticker: "VTI",   name: "Vanguard Total Stock Market ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.09 },
+        "VXUS":  { ticker: "VXUS",  name: "Vanguard Total International Stock ETF", asset_type: "ETF", expense_ratio: 0.05, dividend_yield: 3.05 },
+        "NVDA":  { ticker: "NVDA",  name: "NVIDIA Corporation", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.03 },
+        "AAPL":  { ticker: "AAPL",  name: "Apple Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.31 },
+        "MSFT":  { ticker: "MSFT",  name: "Microsoft Corporation", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.78 },
+        "AMZN":  { ticker: "AMZN",  name: "Amazon.com, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.00 },
+        "GOOGL": { ticker: "GOOGL", name: "Alphabet Inc. Class A", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.45 },
+        "META":  { ticker: "META",  name: "Meta Platforms, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.31 },
+        "TSLA":  { ticker: "TSLA",  name: "Tesla, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.00 }
       };
 
       const KNOWN_ETF_SET = new Set(["SPY","IVV","VOO","VTI","QQQ","QQQM","SPLG","SCHB","SCHX","SCHG","SCHD","SCHF","SCHA","SCHZ","VXUS","TLT","GLD","BND","SMH","JEPI","JEPQ","AVUV","IWM","XLK","XLE","ARKK","VNQ"]);
-
-      const WAYPOINT_INDICES = [0, 280, 532, 784, 845, 1036, 1288, 1498, 1540, 1792, 2044, 2120, 2296, 2519];
-      const REAL_PRICE_WAYPOINTS = {
-        "VOO":   [196.47, 247.01, 221.16, 296.67, 232.86, 343.69, 428.59, 333.33, 351.87, 435.29, 547.08, 483.90, 628.30, 710.72],
-        "SPY":   [213.98, 267.51, 240.70, 322.86, 253.42, 373.88, 466.09, 362.79, 382.91, 473.65, 595.01, 526.41, 683.17, 773.09],
-        "QQQ":   [118.15, 157.37, 147.57, 213.61, 185.30, 313.74, 384.91, 269.10, 267.36, 408.38, 522.56, 444.10, 613.12, 725.20],
-        "SCHB":  [8.60,   10.78,  9.63,   12.86,  9.93,   15.17,  18.42,  14.23,  14.95,  18.50,  23.03,  20.25,  26.31,  29.69],
-        "SCHX":  [8.50,   10.66,  9.59,   12.84,  10.05,  15.16,  18.56,  14.34,  15.06,  18.74,  23.54,  20.79,  26.97,  30.42],
-        "SCHG":  [6.87,   8.87,   8.23,   11.67,  9.74,   16.05,  19.86,  14.10,  13.92,  20.75,  28.48,  23.69,  32.50,  35.86],
-        "SCHD":  [13.80,  17.06,  15.17,  19.38,  14.80,  21.38,  26.20,  22.53,  25.20,  25.28,  27.47,  25.42,  27.73,  34.66],
-        "SCHF":  [14.17,  16.95,  13.88,  16.86,  12.73,  18.01,  18.97,  14.28,  16.19,  18.33,  18.51,  19.72,  24.36,  27.21],
-        "SCHA":  [14.04,  17.50,  14.56,  18.93,  12.74,  22.25,  24.70,  19.38,  20.24,  23.69,  26.04,  21.83,  28.80,  32.67],
-        "SCHZ":  [26.67,  25.95,  25.20,  26.77,  27.37,  28.02,  27.03,  22.42,  23.07,  23.25,  22.63,  22.93,  23.37,  22.27],
-        "VTI":   [109.80, 137.52, 123.49, 164.08, 126.93, 194.64, 235.44, 182.40, 191.42, 236.63, 294.07, 258.75, 336.31, 379.15],
-        "VXUS":  [46.69,  56.47,  46.70,  55.90,  41.41,  60.16,  62.87,  46.49,  51.74,  57.26,  59.40,  61.32,  76.54,  84.00],
-        "TLT":   [133.31, 124.77, 120.72, 137.32, 167.70, 157.73, 150.83, 96.80,  102.16, 98.48,  87.10,  87.53,  87.03,  80.24],
-        "GLD":   [120.83, 120.94, 118.72, 142.33, 152.25, 178.36, 167.80, 153.16, 167.26, 190.27, 241.40, 306.12, 398.28, 378.95],
-        "NVDA":  [1.69,   4.88,   3.24,   5.92,   6.32,   13.06,  27.80,  12.08,  15.21,  48.83,  137.01, 101.49, 188.85, 221.97],
-        "AAPL":  [29.15,  43.75,  37.68,  72.45,  61.94,  132.69, 171.14, 140.09, 131.86, 193.60, 255.59, 196.98, 271.01, 343.99],
-        "MSFT":  [59.66,  85.51,  98.23,  158.96, 149.70, 222.42, 323.80, 234.24, 238.73, 374.58, 430.53, 367.78, 472.94, 532.95],
-        "AMZN":  [40.95,  58.42,  68.87,  93.49,  95.01,  162.85, 170.02, 103.41, 85.25,  153.42, 223.75, 172.61, 226.50, 262.37],
-        "GOOGL": [41.20,  53.44,  49.56,  67.73,  55.51,  87.63,  141.73, 96.29,  89.23,  141.49, 192.76, 151.16, 315.15, 334.76],
-        "META":  [132.07, 177.20, 124.95, 208.10, 156.79, 273.16, 333.79, 99.20,  118.04, 353.39, 599.81, 501.48, 650.41, 697.52],
-        "TSLA":  [13.34,  21.68,  21.32,  28.69,  34.29,  235.22, 310.86, 223.07, 123.15, 252.54, 431.66, 241.37, 438.07, 386.47]
-      };
-
       const CHART_PALETTE = ["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316"];
-      let sharedFactorsCache = null;
-      let tradingDatesCache = null;
       const chartInstances = {};
 
       const State = {
@@ -533,10 +517,7 @@
         isSyncing: false
       };
 
-      /**
-       * Detects whether the app is currently served by the local Flask backend.
-       * Never returns true in Canvas or GitHub Pages.
-       */
+      /** Detects whether the app is served by the local Flask backend. */
       function isLocalFlaskBackend() {
         try {
           return (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port === "5000";
@@ -562,7 +543,7 @@
         setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3200);
       }
 
-      /** Deterministic 32-bit PRNG (Mulberry32). */
+      /** Deterministic 32-bit PRNG (Mulberry32) used exclusively for forward Monte Carlo GBM paths. */
       function mulberry32(seed) {
         return function() {
           let t = seed += 0x6D2B79F5;
@@ -582,18 +563,12 @@
         return h >>> 0;
       }
 
-      /** Standard normal variate Z ~ N(0, 1) via Box-Muller transform. */
+      /** Standard normal variate Z ~ N(0, 1) via Box-Muller transform (for Monte Carlo paths). */
       function boxMuller(rng) {
         let u = 0, v = 0;
         while (u === 0) u = rng();
         while (v === 0) v = rng();
         return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-      }
-
-      /** Zero-mean fat-tailed return shock. */
-      function fatTailShock(rng) {
-        const z = boxMuller(rng);
-        return rng() < 0.03 ? z * 2.15 : z;
       }
 
       /** Determines if a ticker or search query is an ETF rather than an individual Stock. */
@@ -604,35 +579,8 @@
         return /^(SCH[A-Z]|XL[A-Z]{1,2}|ARK[A-Z]|QQQ[A-Z]?|SP[A-Z]{2}|AV[A-Z]{2}|DF[A-Z]{2}|JE[A-Z]{2}|VG[A-Z]{2}|VT[A-Z]{1,2}|BN[A-Z]{1,2})$/.test(ticker);
       }
 
-      /** Builds `numDays` weekday trading dates (YYYY-MM-DD) ending today. */
-      function buildTradingCalendar(numDays) {
-        if (tradingDatesCache && tradingDatesCache.length === numDays) return tradingDatesCache;
-        const dates = [];
-        let cur = new Date();
-        while (dates.length < numDays) {
-          const day = cur.getUTCDay();
-          if (day !== 0 && day !== 6) dates.push(cur.toISOString().slice(0, 10));
-          cur.setUTCDate(cur.getUTCDate() - 1);
-        }
-        dates.reverse();
-        tradingDatesCache = dates;
-        return dates;
-      }
-
-      /** Generates 5 shared latent factor shock arrays to preserve cross-asset correlations. */
-      function getSharedLatentFactors(numDays) {
-        if (sharedFactorsCache && sharedFactorsCache.mkt.length === numDays) return sharedFactorsCache;
-        const rng = mulberry32(20261020);
-        const mkt = new Float64Array(numDays), tech = new Float64Array(numDays), rate = new Float64Array(numDays), gold = new Float64Array(numDays), intl = new Float64Array(numDays);
-        for (let i = 0; i < numDays; i++) {
-          mkt[i] = fatTailShock(rng); tech[i] = fatTailShock(rng); rate[i] = fatTailShock(rng); gold[i] = fatTailShock(rng); intl[i] = fatTailShock(rng);
-        }
-        sharedFactorsCache = { mkt, tech, rate, gold, intl };
-        return sharedFactorsCache;
-      }
-
-      /** Resolves or synthesizes metadata for a searched ticker. */
-      function synthesizeAssetMetadata(rawInput, forcedType = "auto") {
+      /** Resolves basic ticker metadata (never invents prices). */
+      function resolveAssetMetadata(rawInput, forcedType = "auto") {
         const cleaned = rawInput.trim().toUpperCase();
         if (CATALOG[cleaned]) {
           const copy = JSON.parse(JSON.stringify(CATALOG[cleaned]));
@@ -645,66 +593,18 @@
           if (forcedType === "ETF" || forcedType === "Stock") copy.asset_type = forcedType;
           return copy;
         }
-        const h = hashString(ticker);
         const isEtf = forcedType === "ETF" ? true : (forcedType === "Stock" ? false : isLikelyEtfTicker(ticker, rawInput));
         return {
           ticker,
-          name: rawInput.trim().length > ticker.length ? rawInput.trim() : `${ticker} ${isEtf ? "ETF" : "Corp."}`,
+          name: rawInput.trim().length > ticker.length ? rawInput.trim() : ticker,
           asset_type: isEtf ? "ETF" : "Stock",
-          category: isEtf ? "Exchange-Traded Fund" : "Public Equity",
-          expense_ratio: isEtf ? Number(((h % 25 + 3) / 100).toFixed(2)) : 0.00,
-          dividend_yield: Number(((h % 35 + 4) / 10).toFixed(2)),
-          base_price: Number((45 + (h % 280)).toFixed(2)),
-          annual_drift: 0.11,
-          annual_vol: 0.20,
-          factor_weights: { mkt: 0.85, tech: 0.20, rate: -0.05, gold: 0.02, intl: 0.05 },
-          data_source: "Model"
+          expense_ratio: 0.00,
+          dividend_yield: 0.00,
+          latest_price: null,
+          last_sync_date: null,
+          total_rows: 0,
+          data_source: "Pending Live Sync"
         };
-      }
-
-      /** Generates a 10-year daily price/return series anchored to real historical waypoints. */
-      function generateHistoricalSeriesForAsset(meta, numDays) {
-        const dates = buildTradingCalendar(numDays), factors = getSharedLatentFactors(numDays), rng = mulberry32(hashString(meta.ticker + "_idio_v3"));
-        const fw = meta.factor_weights || { mkt: 0.85, tech: 0.2, rate: -0.05, gold: 0.0, intl: 0.05 };
-        const normSq = fw.mkt*fw.mkt + fw.tech*fw.tech + fw.rate*fw.rate + fw.gold*fw.gold + fw.intl*fw.intl;
-        const idioWeight = Math.sqrt(Math.max(0.08, 1.0 - normSq * 0.55));
-        const scaleFactor = Math.sqrt(1.0 / (normSq + idioWeight * idioWeight));
-        const dailyVol = (meta.annual_vol || 0.18) / Math.sqrt(252);
-        const rawShocks = new Float64Array(numDays);
-        for (let i = 0; i < numDays; i++) {
-          rawShocks[i] = (fw.mkt*factors.mkt[i] + fw.tech*factors.tech[i] + fw.rate*factors.rate[i] + fw.gold*factors.gold[i] + fw.intl*factors.intl[i] + idioWeight*fatTailShock(rng)) * scaleFactor;
-        }
-        let wpPrices = REAL_PRICE_WAYPOINTS[meta.ticker];
-        if (!wpPrices || wpPrices.length !== WAYPOINT_INDICES.length) {
-          const spyWp = REAL_PRICE_WAYPOINTS["SPY"], endP = meta.base_price || 100, spyEnd = spyWp[spyWp.length - 1];
-          wpPrices = spyWp.map(sp => Number((endP * (sp / spyEnd)).toFixed(2)));
-        }
-        const logPrices = new Float64Array(numDays);
-        logPrices[0] = Math.log(Math.max(0.01, wpPrices[0]));
-        for (let seg = 0; seg < WAYPOINT_INDICES.length - 1; seg++) {
-          const sIdx = WAYPOINT_INDICES[seg], eIdx = Math.min(numDays - 1, WAYPOINT_INDICES[seg + 1]), span = eIdx - sIdx;
-          if (span <= 0) continue;
-          const startLog = Math.log(Math.max(0.01, wpPrices[seg])), endLog = Math.log(Math.max(0.01, wpPrices[seg + 1]));
-          logPrices[sIdx] = startLog;
-          let segSum = 0;
-          for (let i = sIdx + 1; i <= eIdx; i++) segSum += rawShocks[i];
-          const segMean = segSum / span, targetStepDrift = (endLog - startLog) / span;
-          let cumLog = startLog;
-          for (let i = sIdx + 1; i <= eIdx; i++) {
-            cumLog += targetStepDrift + dailyVol * (rawShocks[i] - segMean);
-            logPrices[i] = cumLog;
-          }
-          logPrices[eIdx] = endLog;
-        }
-        const prices = new Float64Array(numDays), returns = new Float64Array(numDays);
-        prices[0] = Number(Math.exp(logPrices[0]).toFixed(2));
-        for (let i = 1; i < numDays; i++) {
-          const p = Number(Math.exp(logPrices[i]).toFixed(2));
-          prices[i] = p;
-          const prev = prices[i - 1] || p;
-          returns[i] = prev > 0 ? Number(((p / prev) - 1.0).toFixed(6)) : 0;
-        }
-        return { dates, prices: Array.from(prices), returns: Array.from(returns) };
       }
 
       /** Manages persistent `holding.txt` watchlist synchronization. */
@@ -779,13 +679,13 @@
         }
       };
 
-      /** In-browser relational SQLite store + Local Flask & Yahoo Finance live market sync. */
+      /** In-browser relational store synced strictly with real Yahoo Finance data (SQLite / market_data.json / Live YF). */
       const SQLiteDB = {
         assets: {},
         daily_prices: {},
         sync_log: [],
 
-        /** Initializes assets from localStorage/holding.txt, then syncs with Flask or Yahoo Finance. */
+        /** Initializes watchlist from localStorage/holding.txt and loads verified Yahoo Finance data. */
         initAndAutoSync: function() {
           let loadedTickers = null, savedCustomAssets = {};
           try {
@@ -811,27 +711,66 @@
           this.assets = {};
           this.daily_prices = {};
           merged.forEach(upperT => {
-            let meta = CATALOG[upperT] ? JSON.parse(JSON.stringify(CATALOG[upperT])) : (savedCustomAssets[upperT] || synthesizeAssetMetadata(upperT));
-            const series = generateHistoricalSeriesForAsset(meta, TOTAL_HISTORY_DAYS);
-            meta.last_sync_date = TODAY_STR;
-            meta.total_rows = series.prices.length;
-            meta.latest_price = series.prices[series.prices.length - 1];
-            meta.data_source = meta.data_source || "Model";
+            const meta = CATALOG[upperT]
+              ? JSON.parse(JSON.stringify(CATALOG[upperT]))
+              : (savedCustomAssets[upperT] ? Object.assign({}, savedCustomAssets[upperT]) : resolveAssetMetadata(upperT));
+            meta.latest_price = null;
+            meta.total_rows = 0;
+            meta.last_sync_date = null;
+            meta.data_source = "Pending Live Sync";
             this.assets[meta.ticker] = meta;
-            this.daily_prices[meta.ticker] = series;
           });
 
-          this.logSync("AUTO_STARTUP_SYNC", Object.keys(this.assets));
-          this.persist();
+          this.logSync("STARTUP_INIT_REAL_DATA_ONLY", Object.keys(this.assets));
+          this.persist(true);
 
           if (isLocalFlaskBackend()) {
             const label = document.getElementById("backendModeLabel");
-            if (label) label.textContent = "Local Flask + SQLite + yfinance Connected";
+            if (label) label.textContent = "Local Flask + SQLite + Yahoo Finance";
             this.pullFromFlaskBackend();
           } else {
             HoldingTxtStore.tryFetchDiskHoldingTxt();
-            this.forceUpdateAll(true);
+            this.pullFromMarketDataJson().then(() => this.forceUpdateAll(true));
           }
+        },
+
+        /** Loads real Yahoo Finance daily history generated by GitHub Actions (`./market_data.json`). */
+        pullFromMarketDataJson: function() {
+          if (typeof fetch !== "function") return Promise.resolve(false);
+          if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return Promise.resolve(false);
+          return fetch("./market_data.json", { cache: "no-store" })
+            .then(r => r.ok ? r.json() : Promise.reject())
+            .then(payload => {
+              if (!payload || !payload.prices) return false;
+              let loaded = 0;
+              Object.keys(payload.prices).forEach(t => {
+                const upperT = t.toUpperCase();
+                const pSeries = payload.prices[t];
+                if (!pSeries || !Array.isArray(pSeries.prices) || pSeries.prices.length < 2) return;
+                const meta = this.assets[upperT] || (payload.assets && payload.assets[t]) || resolveAssetMetadata(upperT);
+                if (payload.assets && payload.assets[t]) {
+                  meta.name = payload.assets[t].name || meta.name;
+                  meta.asset_type = payload.assets[t].asset_type || meta.asset_type;
+                }
+                meta.latest_price = pSeries.prices[pSeries.prices.length - 1];
+                meta.last_sync_date = pSeries.dates[pSeries.dates.length - 1];
+                meta.total_rows = pSeries.prices.length;
+                meta.data_source = "Yahoo Finance (market_data.json)";
+                this.assets[upperT] = meta;
+                this.daily_prices[upperT] = pSeries;
+                if (!State.multiSelectedTickers.includes(upperT)) State.multiSelectedTickers.push(upperT);
+                loaded++;
+              });
+              if (loaded > 0) {
+                const label = document.getElementById("backendModeLabel");
+                if (label) label.textContent = "Yahoo Finance (GitHub Actions JSON)";
+                this.logSync("LOAD_MARKET_DATA_JSON", Object.keys(this.daily_prices));
+                this.persist(true);
+                renderAll();
+              }
+              return loaded > 0;
+            })
+            .catch(() => false);
         },
 
         /** Fetches real SQLite assets and yfinance daily_prices from the local Flask server. */
@@ -842,81 +781,92 @@
             fetch(window.location.origin + "/api/prices").then(r => r.ok ? r.json() : Promise.reject())
           ]).then(([assetsList, pricesRes]) => {
             this.applyBackendPayload(assetsList, pricesRes && pricesRes.prices ? pricesRes.prices : {});
-          }).catch(() => {});
+          }).catch(() => {
+            showToast("Could not connect to local Flask SQLite server.", "error");
+          });
         },
 
-        /** Applies assets and daily price series returned by Flask SQLite + yfinance. */
+        /** Applies verified assets and daily price series returned by Flask SQLite + yfinance. */
         applyBackendPayload: function(assetsList, pricesMap) {
           if (!Array.isArray(assetsList) || assetsList.length === 0) return;
           let updatedCount = 0;
           assetsList.forEach(row => {
             const t = String(row.ticker || "").toUpperCase();
             if (!t) return;
-            const baseMeta = this.assets[t] || CATALOG[t] || synthesizeAssetMetadata(t, row.asset_type);
+            const baseMeta = this.assets[t] || CATALOG[t] || resolveAssetMetadata(t, row.asset_type);
             baseMeta.name = row.name || baseMeta.name;
             baseMeta.asset_type = row.asset_type || baseMeta.asset_type;
-            baseMeta.last_sync_date = row.last_sync_date || TODAY_STR;
             this.assets[t] = baseMeta;
 
             const pSeries = pricesMap[t];
-            if (pSeries && Array.isArray(pSeries.prices) && pSeries.prices.length > 5) {
+            if (pSeries && Array.isArray(pSeries.prices) && pSeries.prices.length >= 2) {
               this.daily_prices[t] = pSeries;
               baseMeta.total_rows = pSeries.prices.length;
               baseMeta.latest_price = pSeries.prices[pSeries.prices.length - 1];
-              baseMeta.base_price = baseMeta.latest_price;
-              baseMeta.data_source = "Live YF (SQLite)";
+              baseMeta.last_sync_date = pSeries.dates[pSeries.dates.length - 1];
+              baseMeta.data_source = "Yahoo Finance (SQLite)";
               updatedCount++;
-            } else if (!this.daily_prices[t]) {
-              const s = generateHistoricalSeriesForAsset(baseMeta, TOTAL_HISTORY_DAYS);
-              this.daily_prices[t] = s;
-              baseMeta.total_rows = s.prices.length;
-              baseMeta.latest_price = s.prices[s.prices.length - 1];
+            } else {
+              baseMeta.data_source = "Unavailable";
             }
             if (!State.multiSelectedTickers.includes(t)) State.multiSelectedTickers.push(t);
           });
-          this.logSync("FLASK_SQLITE_SYNC", Object.keys(this.assets));
+          this.logSync("FLASK_SQLITE_SYNC", Object.keys(this.daily_prices));
           this.persist(true);
           renderAll();
-          if (updatedCount > 0) showToast(`Synced ${updatedCount} holding(s) from SQLite + yfinance.`, "success");
+          if (updatedCount > 0) showToast(`Loaded real Yahoo Finance data for ${updatedCount} holding(s).`, "success");
         },
 
-        /** Adds a ticker locally without triggering remote sync (used for batch imports). */
+        /** Adds a ticker entry without inventing any prices (waits for verified Yahoo Finance data). */
         addAssetOnly: function(rawInput, forcedType = "auto", customName = null) {
-          const meta = synthesizeAssetMetadata(rawInput, forcedType);
+          const meta = resolveAssetMetadata(rawInput, forcedType);
           if (customName && customName !== meta.ticker) meta.name = customName;
-          const series = generateHistoricalSeriesForAsset(meta, TOTAL_HISTORY_DAYS);
-          meta.last_sync_date = TODAY_STR;
-          meta.total_rows = series.prices.length;
-          meta.latest_price = series.prices[series.prices.length - 1];
-          meta.data_source = "Model";
-          this.assets[meta.ticker] = meta;
-          this.daily_prices[meta.ticker] = series;
-          CATALOG[meta.ticker] = meta;
-          return meta;
+          if (!this.assets[meta.ticker]) {
+            meta.latest_price = null;
+            meta.last_sync_date = null;
+            meta.total_rows = 0;
+            meta.data_source = "Pending Live Sync";
+            this.assets[meta.ticker] = meta;
+          }
+          CATALOG[meta.ticker] = Object.assign({}, CATALOG[meta.ticker] || {}, meta);
+          return this.assets[meta.ticker];
         },
 
         /**
-         * Fetches 10-year daily prices from Yahoo Finance public chart API
-         * (with CORS proxy fallbacks) when running as a static HTML app.
+         * Fetches real 10-year daily prices from Yahoo Finance public chart API
+         * using multiple CORS proxy gateways when running as a static HTML app.
          */
         tryLiveMarketFetch: function(ticker) {
           if (typeof fetch !== "function") return Promise.resolve(false);
           if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return Promise.resolve(false);
-          const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
-          const urls = [
-            targetUrl,
-            `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
-            `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`
+          const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
+          const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
+          const gateways = [
+            { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q1)}`, wrapped: true },
+            { url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(q1)}`, wrapped: false },
+            { url: `https://corsproxy.io/?url=${encodeURIComponent(q1)}`, wrapped: false },
+            { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q2)}`, wrapped: true },
+            { url: q1, wrapped: false }
           ];
           const tryNext = (idx) => {
-            if (idx >= urls.length) return Promise.resolve(false);
-            return fetch(urls[idx])
+            if (idx >= gateways.length) {
+              if (this.assets[ticker] && !this.daily_prices[ticker]) {
+                this.assets[ticker].data_source = "Unavailable";
+                renderAll();
+              }
+              return Promise.resolve(false);
+            }
+            const gw = gateways[idx];
+            return fetch(gw.url)
               .then(r => r.ok ? r.json() : Promise.reject())
-              .then(data => {
+              .then(raw => {
+                const data = gw.wrapped && raw && typeof raw.contents === "string" ? JSON.parse(raw.contents) : raw;
                 const res = data && data.chart && data.chart.result && data.chart.result[0];
                 if (!res || !res.timestamp || !res.indicators || !res.indicators.quote) return Promise.reject();
-                const ts = res.timestamp, closeArr = res.indicators.quote[0].close;
-                if (!closeArr || closeArr.length < 20) return Promise.reject();
+                const ts = res.timestamp, quoteObj = res.indicators.quote[0];
+                const adjObj = res.indicators.adjclose && res.indicators.adjclose[0];
+                const closeArr = quoteObj.close;
+                if (!closeArr || closeArr.length < 5) return Promise.reject();
                 const dates = [], prices = [], returns = [];
                 let prev = null;
                 for (let i = 0; i < ts.length; i++) {
@@ -924,17 +874,19 @@
                   if (p === null || p === undefined || isNaN(p) || p <= 0) continue;
                   dates.push(new Date(ts[i] * 1000).toISOString().slice(0, 10));
                   prices.push(Number(p.toFixed(2)));
-                  returns.push(Number((prev ? (p / prev) - 1.0 : 0.0).toFixed(6)));
-                  prev = p;
+                  const adjP = adjObj && adjObj.adjclose && adjObj.adjclose[i] > 0 ? adjObj.adjclose[i] : p;
+                  returns.push(Number((prev ? (adjP / prev) - 1.0 : 0.0).toFixed(6)));
+                  prev = adjP;
                 }
-                if (prices.length > 20 && this.assets[ticker]) {
+                if (prices.length >= 2 && this.assets[ticker]) {
                   this.daily_prices[ticker] = { dates, prices, returns };
                   this.assets[ticker].latest_price = prices[prices.length - 1];
-                  this.assets[ticker].base_price = prices[prices.length - 1];
                   this.assets[ticker].total_rows = prices.length;
                   this.assets[ticker].last_sync_date = dates[dates.length - 1];
-                  this.assets[ticker].data_source = "Live YF";
-                  if (res.meta && res.meta.longName) this.assets[ticker].name = res.meta.longName;
+                  this.assets[ticker].data_source = "Yahoo Finance (Live)";
+                  if (res.meta && (res.meta.longName || res.meta.shortName)) {
+                    this.assets[ticker].name = res.meta.longName || res.meta.shortName;
+                  }
                   this.persist();
                   renderAll();
                   return true;
@@ -947,8 +899,8 @@
         },
 
         /**
-         * Adds a new ETF or Stock, saves it to holding.txt/SQLite, pulls new data for it,
-         * AND pulls updated data for all existing stocks and ETFs.
+         * Adds a new ETF or Stock, saves it to holding.txt/SQLite, pulls real Yahoo Finance data
+         * for it, and refreshes all existing holdings.
          */
         addAssetAndSyncAll: function(rawInput, forcedType = "auto") {
           const meta = this.addAssetOnly(rawInput, forcedType);
@@ -977,7 +929,7 @@
                 if (res && res.assets) this.applyBackendPayload(res.assets, res.prices || {});
               })
               .catch(() => {
-                showToast(`Added ${meta.ticker} locally (Flask offline).`, "warn");
+                showToast(`Could not reach Flask server to fetch ${meta.ticker}.`, "error");
               })
               .finally(() => setSyncingUi(false));
           } else {
@@ -986,7 +938,7 @@
           return meta;
         },
 
-        /** Forces a live data refresh for all existing stocks and ETFs in the watchlist. */
+        /** Forces a live Yahoo Finance data refresh for all holdings. */
         forceUpdateAll: function(silent = false) {
           const tickers = Object.keys(this.assets);
           if (tickers.length === 0) return Promise.resolve();
@@ -999,18 +951,20 @@
                 if (res && res.assets) this.applyBackendPayload(res.assets, res.prices || {});
               })
               .catch(() => {
-                if (!silent) showToast("Could not reach local Flask server.", "warn");
+                if (!silent) showToast("Could not reach local Flask server.", "error");
               })
               .finally(() => { if (!silent) setSyncingUi(false); });
           }
 
-          return Promise.all(tickers.map(t => this.tryLiveMarketFetch(t))).then(results => {
+          const staggered = tickers.map((t, idx) => new Promise(resolve => setTimeout(() => this.tryLiveMarketFetch(t).then(resolve), idx * 200)));
+          return Promise.all(staggered).then(results => {
             const liveCount = results.filter(Boolean).length;
             this.logSync("MANUAL_FORCE_UPDATE_ALL", tickers);
             this.persist();
+            renderAll();
             if (!silent) {
-              if (liveCount > 0) showToast(`Updated live market data for ${liveCount}/${tickers.length} holding(s).`, "success");
-              else showToast(`Refreshed ${tickers.length} holding(s) using anchored historical model.`, "info");
+              if (liveCount > 0) showToast(`Synced real Yahoo Finance data for ${liveCount}/${tickers.length} holding(s).`, "success");
+              else showToast("Unable to fetch live market data right now. Please try again shortly.", "warn");
             }
           }).finally(() => { if (!silent) setSyncingUi(false); });
         },
@@ -1020,13 +974,12 @@
           const meta = this.assets[ticker];
           if (!meta) return null;
           meta.asset_type = meta.asset_type === "ETF" ? "Stock" : "ETF";
-          meta.expense_ratio = meta.asset_type === "Stock" ? 0.00 : (CATALOG[ticker] && CATALOG[ticker].expense_ratio > 0 ? CATALOG[ticker].expense_ratio : 0.06);
           this.persist();
           if (isLocalFlaskBackend() && typeof fetch === "function") {
             fetch(window.location.origin + "/api/assets", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ticker: meta.ticker, name: meta.name, asset_type: meta.asset_type, expense_ratio: meta.expense_ratio, sync_all: false })
+              body: JSON.stringify({ ticker: meta.ticker, name: meta.name, asset_type: meta.asset_type, expense_ratio: meta.expense_ratio || 0, sync_all: false })
             }).catch(() => {});
           }
           return meta;
@@ -1070,12 +1023,12 @@
           if (this.sync_log.length > 30) this.sync_log.length = 30;
         },
 
-        /** Returns total number of daily price rows across all holdings. */
+        /** Returns total number of verified daily price rows across all holdings. */
         getTotalPriceRows: function() {
-          return Object.values(this.daily_prices).reduce((acc, s) => acc + s.prices.length, 0);
+          return Object.values(this.daily_prices).reduce((acc, s) => acc + (s && s.prices ? s.prices.length : 0), 0);
         },
 
-        /** Persists assets and sync_log to localStorage and holding.txt. */
+        /** Persists watchlist metadata and sync_log to localStorage and holding.txt. */
         persist: function(skipHoldingSave = false) {
           try {
             localStorage.setItem(STORAGE_KEY_DB, JSON.stringify({
@@ -1098,7 +1051,11 @@
           }
           return {
             columns: ["ticker", "name", "asset_type", "latest_price", "last_sync_date", "total_rows", "source"],
-            rows: Object.values(this.assets).map(a => [a.ticker, a.name, a.asset_type, "$" + (a.latest_price || 0).toFixed(2), a.last_sync_date, a.total_rows, a.data_source || "Model"])
+            rows: Object.values(this.assets).map(a => [
+              a.ticker, a.name, a.asset_type,
+              a.latest_price != null ? "$" + a.latest_price.toFixed(2) : "—",
+              a.last_sync_date || "—", a.total_rows || 0, a.data_source || "Pending"
+            ])
           };
         }
       };
@@ -1288,7 +1245,15 @@
 
       /** Renders the KPI strip and Price Over Time chart (Combined Total when multi, or focused single stock). */
       function renderOverviewAndKpis() {
-        const selected = State.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
+        const allSelected = State.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
+        const missingLive = allSelected.filter(t => !SQLiteDB.daily_prices[t] || SQLiteDB.daily_prices[t].prices.length < 2);
+        const warnBanner = document.getElementById("liveDataWarningBanner");
+        const missingEl = document.getElementById("missingTickersList");
+        if (warnBanner && missingEl) {
+          warnBanner.classList.toggle("hidden", missingLive.length === 0);
+          missingEl.textContent = missingLive.join(", ");
+        }
+        const selected = allSelected.filter(t => SQLiteDB.daily_prices[t] && SQLiteDB.daily_prices[t].prices.length >= 2);
         const hasSelection = selected.length > 0;
 
         // Validate focusedSingleTicker
@@ -1414,15 +1379,17 @@
         tbody.innerHTML = selected.map(t => {
           const meta = SQLiteDB.assets[t];
           const s = getSlicedSeries(t, State.timeframe);
-          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : { totalReturn: 0 };
-          const retPct = (m.totalReturn * 100).toFixed(2);
+          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : null;
           const isFocused = focused === t;
+          const pxTxt = meta.latest_price != null ? "$" + meta.latest_price.toFixed(2) : "—";
+          const retTxt = m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "No Data";
+          const retCls = m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500";
           return `
             <tr data-side-ticker="${t}" class="cursor-pointer transition ${isFocused ? "bg-cyan-500/15 hover:bg-cyan-500/20" : "hover:bg-slate-800/60"}">
               <td class="py-2.5 px-3 font-bold ${isFocused ? "text-cyan-300" : "text-white"}">${t}</td>
               <td class="py-2.5 px-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${meta.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300" : "bg-emerald-500/20 text-emerald-300"}">${meta.asset_type}</span></td>
-              <td class="py-2.5 px-2 text-right font-mono text-slate-200">$${(meta.latest_price || 0).toFixed(2)}</td>
-              <td class="py-2.5 px-3 text-right font-semibold ${m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400"}">${m.totalReturn >= 0 ? "+" : ""}${retPct}%</td>
+              <td class="py-2.5 px-2 text-right font-mono text-slate-200">${pxTxt}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${retCls}">${retTxt}</td>
             </tr>
           `;
         }).join("");
@@ -1823,7 +1790,12 @@
         const all = Object.values(SQLiteDB.assets);
         tbody.innerHTML = all.map(a => {
           const s = getSlicedSeries(a.ticker, State.timeframe);
-          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : { totalReturn: 0, vol: 0 };
+          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : null;
+          const pxTxt = a.latest_price != null ? "$" + a.latest_price.toFixed(2) : "—";
+          const retTxt = m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "—";
+          const retCls = m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500";
+          const volTxt = m ? `${(m.vol * 100).toFixed(2)}%` : "—";
+          const syncTxt = a.last_sync_date ? `${a.data_source} (${a.last_sync_date})` : (a.data_source || "Unavailable");
           return `
             <tr class="hover:bg-slate-800/40 transition">
               <td class="py-2.5 px-3 font-bold text-white">${a.ticker}</td>
@@ -1833,11 +1805,11 @@
                   a.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                 }">${a.asset_type}</button>
               </td>
-              <td class="py-2.5 px-3 text-right font-mono text-slate-200">$${(a.latest_price || 0).toFixed(2)}</td>
-              <td class="py-2.5 px-3 text-right font-semibold ${m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400"}">${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%</td>
-              <td class="py-2.5 px-3 text-right text-amber-300">${(m.vol * 100).toFixed(2)}%</td>
+              <td class="py-2.5 px-3 text-right font-mono text-slate-200">${pxTxt}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${retCls}">${retTxt}</td>
+              <td class="py-2.5 px-3 text-right text-amber-300">${volTxt}</td>
               <td class="py-2.5 px-3 text-right text-slate-400">${(a.expense_ratio || 0).toFixed(2)}% / ${(a.dividend_yield || 0).toFixed(2)}%</td>
-              <td class="py-2.5 px-3 text-right text-[11px] text-slate-400">${a.data_source || "Model"} (${a.last_sync_date || TODAY_STR})</td>
+              <td class="py-2.5 px-3 text-right text-[11px] ${a.last_sync_date ? "text-emerald-300" : "text-rose-300"}">${syncTxt}</td>
               <td class="py-2.5 px-3 text-center">
                 <button data-delete-ticker="${a.ticker}" type="button" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold cursor-pointer">Remove</button>
               </td>
@@ -1921,6 +1893,8 @@
         });
 
         document.getElementById("syncAllBtn").addEventListener("click", () => SQLiteDB.forceUpdateAll(false));
+        const retryBtn = document.getElementById("retryLiveSyncBtn");
+        if (retryBtn) retryBtn.addEventListener("click", () => SQLiteDB.forceUpdateAll(false));
 
         document.getElementById("toggleSelectAllBtn").addEventListener("click", () => {
           const allTickers = Object.keys(SQLiteDB.assets);
