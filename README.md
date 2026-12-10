@@ -1,5 +1,6 @@
 # QuantPulse — ETF & Stock Historical SQLite Analytics WebApp
 
+
 ## Features
 1. **Persistent Watchlist & SQLite Database (`quant_market_data.sqlite`)**:
    - Add any ETF or Stock by ticker or name.
