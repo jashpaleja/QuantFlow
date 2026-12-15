@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>QuantPulse — ETF &amp; Stock Quantitative Analytics</title>
+  <title>QuantPulse — Local Investment &amp; Market Analytics</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,7 +25,7 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
 
   <!-- Top Navigation & Expanded Search Bar -->
-  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800/80">
+  <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800/80">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center gap-3">
       <!-- Brand -->
       <div class="flex items-center justify-between gap-3 shrink-0">
@@ -37,8 +37,8 @@
             </svg>
           </div>
           <div>
-            <h1 class="text-base font-bold tracking-tight text-white leading-none">QuantPulse</h1>
-            <p class="text-[11px] text-slate-400 mt-0.5" id="backendModeLabel">SQLite + holding.txt Analytics</p>
+            <h1 class="text-base font-bold tracking-tight text-white leading-none">QuantPulse Local</h1>
+            <p class="text-[11px] text-emerald-400 mt-0.5" id="backendModeLabel">Local SQLite + Yahoo Finance</p>
           </div>
         </div>
       </div>
@@ -54,17 +54,19 @@
             id="tickerSearchInput"
             type="text"
             autocomplete="off"
-            placeholder="Add ETF or Stock ticker (e.g. VTI, NVDA, AAPL, SMH, SPY) and press Enter ↵ to pull &amp; update all..."
+            placeholder="Add ETF or Stock ticker (e.g. VTI, NVDA, AAPL, SPY) and press Enter ↵ to pull &amp; update all..."
             class="w-full bg-slate-900 border border-slate-700/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25 rounded-xl pl-10 pr-24 py-2.5 text-sm text-slate-100 placeholder-slate-400 outline-none transition"
           />
           <span class="absolute right-3 text-[11px] font-medium text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md border border-slate-700 pointer-events-none">Enter ↵</span>
         </div>
-        <!-- Autocomplete Dropdown -->
         <div id="searchAutocomplete" class="hidden absolute left-0 right-0 mt-1.5 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden z-40 max-h-72 overflow-y-auto custom-scrollbar"></div>
       </div>
 
       <!-- Action Buttons -->
       <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <a href="#sec-investments" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shadow-sm">
+          <span>+ Log Trade</span>
+        </a>
         <button id="syncAllBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow-sm cursor-pointer">
           <svg id="syncAllIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -73,7 +75,7 @@
         </button>
         <button id="openHoldingTxtBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
           <span>holding.txt</span>
-          <span id="holdingTxtCountBadge" class="px-1.5 py-0.2 rounded-full bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">4</span>
+          <span id="holdingTxtCountBadge" class="px-1.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">0</span>
         </button>
         <button id="openSqliteBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer">
           <span>SQLite</span>
@@ -118,30 +120,35 @@
     <div id="noSelectionBanner" class="hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
         <h2 class="text-sm font-semibold text-amber-300">No holdings selected</h2>
-        <p class="text-xs text-amber-200/80 mt-0.5">Select one or more ETFs/Stocks from the filter pills above, or click Select All to view portfolio analytics.</p>
+        <p class="text-xs text-amber-200/80 mt-0.5">Select one or more ETFs/Stocks from the filter pills above, or click Select All.</p>
       </div>
       <button id="bannerSelectAllBtn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0">
         Select All Holdings
       </button>
     </div>
 
-    <!-- Real-Data Only Notice Banner (Shown when live Yahoo Finance data is unavailable) -->
+    <!-- Offline / Missing Data Notice -->
     <div id="liveDataWarningBanner" class="hidden rounded-2xl bg-rose-500/10 border border-rose-500/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h2 class="text-sm font-semibold text-rose-300">Live Yahoo Finance data unavailable for <span id="missingTickersList"></span></h2>
-        <p class="text-xs text-rose-200/80 mt-0.5">Market data could not be loaded right now. Click Retry Sync to fetch the latest prices.</p>
+        <h2 class="text-sm font-semibold text-rose-300">Market data unavailable for <span id="missingTickersList"></span></h2>
+        <p class="text-xs text-rose-200/80 mt-0.5">Click Sync All to pull real daily prices from your local Python server.</p>
       </div>
       <button id="retryLiveSyncBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-bold transition cursor-pointer shrink-0">
-        Retry Live Sync
+        Retry Sync
       </button>
     </div>
 
-    <!-- KPI Summary Strip -->
+    <!-- KPI Summary Strip (Actual Prices & Values — NO $10,000 Base) -->
     <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider" id="kpiReturnLabel">Period Return</p>
+        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider" id="kpiPriceLabel">Current Value</p>
+        <p class="text-xl font-bold mt-1 text-white font-mono" id="kpiPriceVal">—</p>
+        <p class="text-[11px] text-slate-400 mt-0.5 font-mono" id="kpiStartEndVal">Start → Latest</p>
+      </div>
+      <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Period Return</p>
         <p class="text-xl font-bold mt-1" id="kpiReturnVal">—</p>
-        <p class="text-[11px] text-slate-400 mt-0.5" id="kpiValueVal">$10,000 → —</p>
+        <p class="text-[11px] text-slate-400 mt-0.5" id="kpiDollarChangeVal">$ Change</p>
       </div>
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
         <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">CAGR (Ann.)</p>
@@ -154,33 +161,27 @@
         <p class="text-[11px] text-slate-400 mt-0.5">Daily σ × √252</p>
       </div>
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Sharpe Ratio</p>
+        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Sharpe / Max DD</p>
         <p class="text-xl font-bold mt-1 text-indigo-400" id="kpiSharpeVal">—</p>
-        <p class="text-[11px] text-slate-400 mt-0.5">Rf = 4.00%</p>
+        <p class="text-[11px] text-rose-400 mt-0.5" id="kpiMaxDdVal">Max DD: —</p>
       </div>
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Max Drawdown</p>
-        <p class="text-xl font-bold mt-1 text-rose-400" id="kpiMaxDdVal">—</p>
-        <p class="text-[11px] text-slate-400 mt-0.5">Peak-to-trough</p>
-      </div>
-      <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Data Sync</p>
+        <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Local SQLite</p>
         <p class="text-xl font-bold mt-1 text-emerald-400" id="kpiSyncRowsVal">—</p>
-        <p class="text-[11px] text-slate-400 mt-0.5 truncate" id="kpiSyncDateVal">Synced today</p>
+        <p class="text-[11px] text-slate-400 mt-0.5 truncate" id="kpiSyncDateVal">Synced locally</p>
       </div>
     </section>
 
-    <!-- Section 1: Price Over Time (Totals-only when multi; click row on right to toggle single stock) -->
+    <!-- Section 1: Actual Price Over Time (Totals-only when multi; click row on right to toggle single stock) -->
     <section id="sec-price-overview" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      <!-- Left: Daily Price Over Time Chart -->
       <div class="lg:col-span-8 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="text-base font-bold text-white" id="priceChartTitle">Price Over Time — Combined Total ($10,000 Base)</h2>
-              <span id="priceChartBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Daily Resolution</span>
+              <h2 class="text-base font-bold text-white" id="priceChartTitle">Actual Price Over Time</h2>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Daily Actual $</span>
             </div>
-            <p class="text-xs text-slate-400 mt-0.5" id="priceChartSubtitle">Showing equal-weighted Combined Total across selected holdings. Click any row on the right to inspect a single holding.</p>
+            <p class="text-xs text-slate-400 mt-0.5" id="priceChartSubtitle">Click any holding row on the right to inspect its actual daily share price.</p>
           </div>
           <button id="backToTotalBtn" type="button" class="hidden px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-indigo-300 transition cursor-pointer shrink-0">
             ← Back to Combined Total
@@ -191,12 +192,12 @@
         </div>
       </div>
 
-      <!-- Right: Fixed-Height Scrollable Holdings Table -->
+      <!-- Fixed-Height Scrollable Holdings Table -->
       <div class="lg:col-span-4 rounded-2xl bg-slate-900/80 border border-slate-800 p-4 flex flex-col h-[412px]">
         <div class="flex items-center justify-between mb-2.5 shrink-0">
           <div>
             <h3 class="text-sm font-bold text-white">Selected Holdings</h3>
-            <p class="text-[11px] text-slate-400">Click a row to toggle single-asset chart</p>
+            <p class="text-[11px] text-slate-400">Click a row to toggle single-asset price</p>
           </div>
           <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700" id="sideTableCount">0 active</span>
         </div>
@@ -215,17 +216,141 @@
           </table>
         </div>
 
-        <!-- Sticky Footer Total Row -->
         <div class="mt-2.5 pt-2.5 border-t border-slate-800 shrink-0">
           <button id="sideTotalRowBtn" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 text-xs transition cursor-pointer">
-            <span class="font-bold text-indigo-300">TOTAL (Combined Portfolio)</span>
-            <span class="font-bold" id="sideTotalReturnVal">—</span>
+            <span class="font-bold text-indigo-300" id="sideTotalLabel">TOTAL (Combined Actual $)</span>
+            <span class="font-bold font-mono" id="sideTotalVal">—</span>
           </button>
         </div>
       </div>
     </section>
 
-    <!-- Section 2: Rolling Volatility & Periodic Returns -->
+    <!-- Section 2: My Investments Over Time & Buy/Sell Trade Logger -->
+    <section id="sec-investments" class="rounded-2xl bg-slate-900/80 border border-emerald-500/30 p-5 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white">My Investments Over Time &amp; Trade Ledger</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Log your buys, sells, and dividend reinvestments locally in SQLite &amp; <code class="text-emerald-300">transactions.csv</code> to track your actual portfolio value vs. cost basis.</p>
+        </div>
+        <button id="exportTxCsvBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition cursor-pointer self-start sm:self-auto">
+          Export transactions.csv
+        </button>
+      </div>
+
+      <!-- Portfolio Summary KPIs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+          <p class="text-[11px] text-slate-400 uppercase tracking-wider">Portfolio Market Value</p>
+          <p class="text-xl font-bold text-white font-mono mt-1" id="invMarketValue">$0.00</p>
+        </div>
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+          <p class="text-[11px] text-slate-400 uppercase tracking-wider">Total Cost Basis</p>
+          <p class="text-xl font-bold text-slate-200 font-mono mt-1" id="invCostBasis">$0.00</p>
+        </div>
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+          <p class="text-[11px] text-slate-400 uppercase tracking-wider">Unrealized Gain / Loss</p>
+          <p class="text-xl font-bold font-mono mt-1" id="invUnrealizedPnl">$0.00 (0.00%)</p>
+        </div>
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+          <p class="text-[11px] text-slate-400 uppercase tracking-wider">Realized Gain / Loss</p>
+          <p class="text-xl font-bold font-mono mt-1" id="invRealizedPnl">$0.00</p>
+        </div>
+      </div>
+
+      <!-- Log a Trade Form -->
+      <form id="tradeLogForm" class="rounded-xl bg-slate-950/80 border border-slate-800 p-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
+        <div>
+          <label for="txDate" class="block text-[11px] font-medium text-slate-400 mb-1">Trade Date</label>
+          <input id="txDate" type="date" required class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs text-white outline-none" />
+        </div>
+        <div>
+          <label for="txTicker" class="block text-[11px] font-medium text-slate-400 mb-1">Ticker</label>
+          <input id="txTicker" type="text" required placeholder="e.g. VOO, NVDA" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs text-white uppercase outline-none" />
+        </div>
+        <div>
+          <label for="txAction" class="block text-[11px] font-medium text-slate-400 mb-1">Action</label>
+          <select id="txAction" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs text-white outline-none">
+            <option value="BUY">BUY</option>
+            <option value="SELL">SELL</option>
+            <option value="DRIP">DRIP (Div Reinvest)</option>
+          </select>
+        </div>
+        <div>
+          <label for="txShares" class="block text-[11px] font-medium text-slate-400 mb-1">Shares</label>
+          <input id="txShares" type="number" step="any" min="0.0001" required placeholder="10" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs font-mono text-white outline-none" />
+        </div>
+        <div>
+          <label for="txPrice" class="block text-[11px] font-medium text-slate-400 mb-1">Price / Share ($)</label>
+          <input id="txPrice" type="number" step="any" min="0" required placeholder="130.87" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs font-mono text-white outline-none" />
+        </div>
+        <div>
+          <label for="txFees" class="block text-[11px] font-medium text-slate-400 mb-1">Fees ($)</label>
+          <input id="txFees" type="number" step="any" min="0" value="0" class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs font-mono text-white outline-none" />
+        </div>
+        <div>
+          <label for="txNotes" class="block text-[11px] font-medium text-slate-400 mb-1">Account / Notes</label>
+          <input id="txNotes" type="text" placeholder="IRA, Dip buy..." class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs text-white outline-none" />
+        </div>
+        <div>
+          <button type="submit" class="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
+            Log Trade
+          </button>
+        </div>
+      </form>
+
+      <!-- My Investments Over Time Chart + Open Positions Table -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 rounded-xl bg-slate-950/60 border border-slate-800 p-4">
+          <div class="mb-2 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Portfolio Market Value vs. Cost Basis ($)</h3>
+            <span class="text-[11px] text-slate-400" id="invChartHint">Log a BUY above to populate</span>
+          </div>
+          <div class="relative h-64 w-full">
+            <canvas id="investmentsOverTimeChart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 rounded-xl bg-slate-950/60 border border-slate-800 p-4 flex flex-col">
+          <h3 class="text-sm font-bold text-white mb-2">Current Open Positions</h3>
+          <div class="flex-1 overflow-auto max-h-64 custom-scrollbar">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 px-2">Ticker</th>
+                  <th class="py-2 px-2 text-right">Shares</th>
+                  <th class="py-2 px-2 text-right">Avg Cost</th>
+                  <th class="py-2 px-2 text-right">Value</th>
+                  <th class="py-2 px-2 text-right">P&amp;L</th>
+                </tr>
+              </thead>
+              <tbody id="positionsTbody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logged Transactions History Table -->
+      <div class="overflow-x-auto max-h-64 overflow-y-auto custom-scrollbar border border-slate-800 rounded-xl bg-slate-950/60">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 px-3">Trade Date</th>
+              <th class="py-2 px-3">Ticker</th>
+              <th class="py-2 px-3">Action</th>
+              <th class="py-2 px-3 text-right">Shares</th>
+              <th class="py-2 px-3 text-right">Price / Share</th>
+              <th class="py-2 px-3 text-right">Fees</th>
+              <th class="py-2 px-3 text-right">Total Amount</th>
+              <th class="py-2 px-3">Account / Notes</th>
+              <th class="py-2 px-3 text-center">Delete</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsTbody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 3: Rolling Volatility & Adaptive Periodic Returns -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3 flex items-center justify-between gap-2 flex-wrap">
@@ -233,7 +358,7 @@
             <h3 class="text-sm font-bold text-white">Rolling Annualized Volatility (30D vs. 90D)</h3>
             <p class="text-xs text-slate-400 mt-0.5">Time-varying risk regime across the selected timeframe</p>
           </div>
-          <span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-slate-700 font-semibold" id="rollingVolBadge">30D / 90D</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 border border-slate-700 font-semibold">30D / 90D</span>
         </div>
         <div class="relative h-72 w-full">
           <canvas id="rollingVolChart"></canvas>
@@ -243,8 +368,8 @@
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3 flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h3 class="text-sm font-bold text-white" id="periodicReturnsTitle">Monthly / Annual Return Breakdown</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Period-by-period return performance for active portfolio or focused asset</p>
+            <h3 class="text-sm font-bold text-white" id="periodicReturnsTitle">Periodic Returns (%)</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Adapts automatically to timeframe (Weekly / Monthly / Quarterly / Yearly)</p>
           </div>
           <span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-cyan-300 border border-slate-700 font-semibold" id="periodicWinRateBadge">Win Rate: —</span>
         </div>
@@ -254,13 +379,13 @@
       </div>
     </section>
 
-    <!-- Section 3: Return Distribution Bell Curve & Risk vs Return Scatter -->
+    <!-- Section 4: Return Distribution Bell Curve & Risk vs Return Scatter -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 class="text-sm font-bold text-white" id="distChartTitle">Daily Return Distribution &amp; Normal Bell Curve</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Empirical daily return histogram vs. fitted Gaussian normal curve</p>
+            <h3 class="text-sm font-bold text-white">Daily Return Distribution &amp; Normal Bell Curve</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Empirical daily return histogram vs. fitted Gaussian curve</p>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
             <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-rose-300 font-mono" id="distVarBadge">VaR 95%: —</span>
@@ -275,7 +400,7 @@
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3">
           <h3 class="text-sm font-bold text-white">Risk vs. Return Frontier (CAGR vs. Volatility)</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Annualized volatility (X) vs. compound annual growth rate (Y) for selected holdings</p>
+          <p class="text-xs text-slate-400 mt-0.5">Annualized volatility (X) vs. CAGR (Y) for selected holdings</p>
         </div>
         <div class="relative h-72 w-full">
           <canvas id="riskReturnChart"></canvas>
@@ -283,13 +408,13 @@
       </div>
     </section>
 
-    <!-- Section 4: Drawdown Underwater & Dynamic Monte Carlo Simulation -->
+    <!-- Section 5: Drawdown Underwater & Dynamic Monte Carlo Simulation -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3 flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h3 class="text-sm font-bold text-white" id="drawdownChartTitle">Historical Drawdown (Underwater %)</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Percentage decline from running peak across daily trading sessions</p>
+            <h3 class="text-sm font-bold text-white">Historical Drawdown (Underwater %)</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Percentage decline from running peak</p>
           </div>
           <span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-rose-300 border border-slate-700 font-semibold" id="calmarBadge">Calmar: —</span>
         </div>
@@ -301,8 +426,8 @@
       <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
           <div>
-            <h3 class="text-sm font-bold text-white" id="monteCarloTitle">Monte Carlo Projection — 1Y Horizon ($10,000 Base)</h3>
-            <p class="text-xs text-slate-400 mt-0.5" id="monteCarloSubtitle">Simulated GBM paths showing P10, P50 (Median), and P90 outcomes</p>
+            <h3 class="text-sm font-bold text-white" id="monteCarloTitle">Monte Carlo Projection</h3>
+            <p class="text-xs text-slate-400 mt-0.5" id="monteCarloSubtitle">Simulated GBM paths starting from current actual value</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <label for="mcSimCountInput" class="text-[11px] font-medium text-slate-400">Simulations:</label>
@@ -329,12 +454,12 @@
       </div>
     </section>
 
-    <!-- Section 5: Advanced Risk Ratios & Asset-Class Allocation -->
+    <!-- Section 6: Asset Allocation & Tail Risk Statistics -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div class="lg:col-span-5 rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
         <div class="mb-3">
-          <h3 class="text-sm font-bold text-white">Portfolio Allocation &amp; Risk Metrics</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Asset mix (ETF vs. Stock) and downside-adjusted performance</p>
+          <h3 class="text-sm font-bold text-white">Asset Allocation (ETFs vs. Stocks)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Breakdown of selected holdings</p>
         </div>
         <div class="relative h-56 w-full">
           <canvas id="allocationChart"></canvas>
@@ -343,7 +468,7 @@
       <div class="lg:col-span-7 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between">
         <div>
           <h3 class="text-sm font-bold text-white">Quantitative Risk &amp; Tail Statistics</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Computed from daily returns over the active timeframe</p>
+          <p class="text-xs text-slate-400 mt-0.5">Computed from actual daily returns over the active timeframe</p>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 my-4">
           <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
@@ -374,7 +499,7 @@
       </div>
     </section>
 
-    <!-- Section 4: Pairwise Correlation Matrix (Shown when 2+ selected) -->
+    <!-- Section 7: Pairwise Correlation Matrix -->
     <section id="correlationSection" class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
       <div class="mb-3">
         <h3 class="text-sm font-bold text-white">Pairwise Daily Return Correlation Matrix</h3>
@@ -383,16 +508,11 @@
       <div id="correlationMatrixContainer" class="overflow-x-auto custom-scrollbar"></div>
     </section>
 
-    <!-- Section 5: Holdings Management & Fundamentals Table -->
+    <!-- Section 8: Watchlist & Local SQLite Table -->
     <section class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <div>
-          <h3 class="text-sm font-bold text-white">Watchlist &amp; SQLite Database Holdings</h3>
-          <p class="text-xs text-slate-400 mt-0.5">All tickers are persisted to <code class="text-indigo-300">holding.txt</code> and refreshed automatically when you add a holding.</p>
-        </div>
-        <button id="restoreDefaultsBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer self-start sm:self-auto">
-          Restore Default Watchlist
-        </button>
+      <div class="mb-4">
+        <h3 class="text-sm font-bold text-white">Local Watchlist &amp; SQLite Holdings</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Persisted locally in <code class="text-indigo-300">quant_market_data.sqlite</code> and <code class="text-indigo-300">holding.txt</code>.</p>
       </div>
       <div class="overflow-x-auto custom-scrollbar border border-slate-800 rounded-xl">
         <table class="w-full text-left border-collapse">
@@ -401,11 +521,10 @@
               <th class="py-2.5 px-3 font-semibold">Ticker</th>
               <th class="py-2.5 px-3 font-semibold">Name</th>
               <th class="py-2.5 px-3 font-semibold">Type (Click)</th>
-              <th class="py-2.5 px-3 font-semibold text-right">Price</th>
-              <th class="py-2.5 px-3 font-semibold text-right">Return</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Latest Price</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Period Return</th>
               <th class="py-2.5 px-3 font-semibold text-right">Vol (Ann.)</th>
-              <th class="py-2.5 px-3 font-semibold text-right">Exp / Div</th>
-              <th class="py-2.5 px-3 font-semibold text-right">Sync</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Last Sync</th>
               <th class="py-2.5 px-3 font-semibold text-center">Action</th>
             </tr>
           </thead>
@@ -420,20 +539,13 @@
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Persistent Watchlist (holding.txt)</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Format: <code class="text-indigo-300">TICKER,ASSET_TYPE,NAME</code> — one holding per line.</p>
+          <h3 class="text-base font-bold text-white">Local holding.txt Watchlist</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Format: <code class="text-indigo-300">TICKER,ASSET_TYPE,NAME</code> — saved directly to disk.</p>
         </div>
         <button id="closeHoldingTxtModalBtn" type="button" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
       </div>
       <textarea id="holdingTxtTextarea" rows="10" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-200 focus:border-indigo-500 outline-none"></textarea>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <button id="downloadHoldingTxtBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">Download holding.txt</button>
-          <label class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">
-            Import File
-            <input id="importHoldingTxtInput" type="file" accept=".txt,.csv" class="hidden" />
-          </label>
-        </div>
+      <div class="flex justify-end gap-2">
         <button id="saveHoldingTxtModalBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer">Save &amp; Sync All</button>
       </div>
     </div>
@@ -444,14 +556,14 @@
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
       <div class="flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base font-bold text-white">SQLite Database Inspector</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Inspect <code class="text-indigo-300">assets</code> and <code class="text-indigo-300">sync_log</code> tables.</p>
+          <h3 class="text-base font-bold text-white">Local SQLite Inspector</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Inspect <code class="text-indigo-300">assets</code> and <code class="text-indigo-300">transactions</code> tables.</p>
         </div>
         <button id="closeSqliteModalBtn" type="button" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="sqlQueryAssetsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold cursor-pointer">SELECT * FROM assets</button>
-        <button id="sqlQuerySyncBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">SELECT * FROM sync_log</button>
+        <button id="sqlQueryTxBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">SELECT * FROM transactions</button>
       </div>
       <div id="sqliteResultsTable" class="flex-1 overflow-auto custom-scrollbar border border-slate-800 rounded-xl bg-slate-950 p-3 text-xs"></div>
     </div>
@@ -463,76 +575,49 @@
 
       const NOW_DT = new Date();
       const TODAY_STR = `${NOW_DT.getFullYear()}-${String(NOW_DT.getMonth() + 1).padStart(2, "0")}-${String(NOW_DT.getDate()).padStart(2, "0")}`;
-      const STORAGE_KEY_DB = "quantpulse_sqlite_db_v3";
-      const STORAGE_KEY_UI = "quantpulse_ui_state_v2";
-      const STORAGE_KEY_HOLDING_TXT = "holding.txt";
-      const STORAGE_KEY_HOLDING_TXT_BACKUP = "quantpulse_holding_txt";
-      // Injected automatically at deploy time from GitHub Secret `CLOUDFLARE_WORKER_URL`
-      // by `.github/workflows/deploy_pages.yml` (stays clean in git).
-      const CLOUDFLARE_WORKER_URL = "__CLOUDFLARE_WORKER_URL__";
-      const DEFAULT_WATCHLIST = ["SCHB", "VOO", "QQQ", "SCHD"];
-      const TOTAL_HISTORY_DAYS = 2520;
+      const STORAGE_KEY_UI = "quantpulse_local_ui_v1";
+      const CHART_PALETTE = ["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316"];
 
-      const INITIAL_HOLDING_TXT_CONTENT = [
-        "# QuantPulse Persistent Watchlist File (holding.txt)",
-        "# Format: TICKER,ASSET_TYPE,NAME",
-        "SCHB,ETF,Schwab U.S. Broad Market ETF",
-        "VOO,ETF,Vanguard S&P 500 ETF",
-        "QQQ,ETF,Invesco QQQ Trust Series 1",
-        "SCHD,ETF,Schwab U.S. Dividend Equity ETF"
-      ].join("\n");
-
-      // Ticker metadata catalog (names & types only — ZERO hardcoded or synthetic prices)
       const CATALOG = {
-        "SPY":   { ticker: "SPY",   name: "SPDR S&P 500 ETF Trust", asset_type: "ETF", expense_ratio: 0.09, dividend_yield: 1.24 },
-        "SCHB":  { ticker: "SCHB",  name: "Schwab U.S. Broad Market ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.08 },
-        "SCHX":  { ticker: "SCHX",  name: "Schwab U.S. Large-Cap ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.12 },
-        "SCHG":  { ticker: "SCHG",  name: "Schwab U.S. Large-Cap Growth ETF", asset_type: "ETF", expense_ratio: 0.04, dividend_yield: 0.42 },
-        "SCHF":  { ticker: "SCHF",  name: "Schwab International Equity ETF", asset_type: "ETF", expense_ratio: 0.06, dividend_yield: 2.95 },
-        "SCHA":  { ticker: "SCHA",  name: "Schwab U.S. Small-Cap ETF", asset_type: "ETF", expense_ratio: 0.04, dividend_yield: 1.32 },
-        "SCHZ":  { ticker: "SCHZ",  name: "Schwab U.S. Aggregate Bond ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 3.68 },
-        "VOO":   { ticker: "VOO",   name: "Vanguard S&P 500 ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.06 },
-        "QQQ":   { ticker: "QQQ",   name: "Invesco QQQ Trust Series 1", asset_type: "ETF", expense_ratio: 0.20, dividend_yield: 0.45 },
-        "QQQM":  { ticker: "QQQM",  name: "Invesco NASDAQ 100 ETF", asset_type: "ETF", expense_ratio: 0.15, dividend_yield: 0.63 },
-        "SCHD":  { ticker: "SCHD",  name: "Schwab U.S. Dividend Equity ETF", asset_type: "ETF", expense_ratio: 0.06, dividend_yield: 3.48 },
-        "TLT":   { ticker: "TLT",   name: "iShares 20+ Year Treasury Bond ETF", asset_type: "ETF", expense_ratio: 0.15, dividend_yield: 4.15 },
-        "GLD":   { ticker: "GLD",   name: "SPDR Gold Shares", asset_type: "ETF", expense_ratio: 0.40, dividend_yield: 0.00 },
-        "VTI":   { ticker: "VTI",   name: "Vanguard Total Stock Market ETF", asset_type: "ETF", expense_ratio: 0.03, dividend_yield: 1.09 },
-        "VXUS":  { ticker: "VXUS",  name: "Vanguard Total International Stock ETF", asset_type: "ETF", expense_ratio: 0.05, dividend_yield: 3.05 },
-        "NVDA":  { ticker: "NVDA",  name: "NVIDIA Corporation", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.03 },
-        "AAPL":  { ticker: "AAPL",  name: "Apple Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.31 },
-        "MSFT":  { ticker: "MSFT",  name: "Microsoft Corporation", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.78 },
-        "AMZN":  { ticker: "AMZN",  name: "Amazon.com, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.00 },
-        "GOOGL": { ticker: "GOOGL", name: "Alphabet Inc. Class A", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.45 },
-        "META":  { ticker: "META",  name: "Meta Platforms, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.31 },
-        "TSLA":  { ticker: "TSLA",  name: "Tesla, Inc.", asset_type: "Stock", expense_ratio: 0.00, dividend_yield: 0.00 }
+        "SPY":   { ticker: "SPY",   name: "SPDR S&P 500 ETF Trust", asset_type: "ETF" },
+        "SCHB":  { ticker: "SCHB",  name: "Schwab U.S. Broad Market ETF", asset_type: "ETF" },
+        "SCHX":  { ticker: "SCHX",  name: "Schwab U.S. Large-Cap ETF", asset_type: "ETF" },
+        "SCHG":  { ticker: "SCHG",  name: "Schwab U.S. Large-Cap Growth ETF", asset_type: "ETF" },
+        "SCHF":  { ticker: "SCHF",  name: "Schwab International Equity ETF", asset_type: "ETF" },
+        "SCHD":  { ticker: "SCHD",  name: "Schwab U.S. Dividend Equity ETF", asset_type: "ETF" },
+        "VOO":   { ticker: "VOO",   name: "Vanguard S&P 500 ETF", asset_type: "ETF" },
+        "VTI":   { ticker: "VTI",   name: "Vanguard Total Stock Market ETF", asset_type: "ETF" },
+        "QQQ":   { ticker: "QQQ",   name: "Invesco QQQ Trust Series 1", asset_type: "ETF" },
+        "QQQM":  { ticker: "QQQM",  name: "Invesco NASDAQ 100 ETF", asset_type: "ETF" },
+        "VXUS":  { ticker: "VXUS",  name: "Vanguard Total International Stock ETF", asset_type: "ETF" },
+        "TLT":   { ticker: "TLT",   name: "iShares 20+ Year Treasury Bond ETF", asset_type: "ETF" },
+        "GLD":   { ticker: "GLD",   name: "SPDR Gold Shares", asset_type: "ETF" },
+        "NVDA":  { ticker: "NVDA",  name: "NVIDIA Corporation", asset_type: "Stock" },
+        "AAPL":  { ticker: "AAPL",  name: "Apple Inc.", asset_type: "Stock" },
+        "MSFT":  { ticker: "MSFT",  name: "Microsoft Corporation", asset_type: "Stock" },
+        "AMZN":  { ticker: "AMZN",  name: "Amazon.com, Inc.", asset_type: "Stock" },
+        "GOOGL": { ticker: "GOOGL", name: "Alphabet Inc. Class A", asset_type: "Stock" },
+        "META":  { ticker: "META",  name: "Meta Platforms, Inc.", asset_type: "Stock" },
+        "TSLA":  { ticker: "TSLA",  name: "Tesla, Inc.", asset_type: "Stock" }
       };
 
       const KNOWN_ETF_SET = new Set(["SPY","IVV","VOO","VTI","QQQ","QQQM","SPLG","SCHB","SCHX","SCHG","SCHD","SCHF","SCHA","SCHZ","VXUS","TLT","GLD","BND","SMH","JEPI","JEPQ","AVUV","IWM","XLK","XLE","ARKK","VNQ"]);
-      const CHART_PALETTE = ["#6366f1", "#06b6d4", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316"];
       const chartInstances = {};
+
+      const Store = {
+        assets: {},
+        daily_prices: {},
+        transactions: []
+      };
 
       const State = {
         multiSelectedTickers: [],
         focusedSingleTicker: null,
         timeframe: "1Y",
-        mcSimCount: 250,
-        isSyncing: false
+        mcSimCount: 250
       };
 
-      let FLASK_BACKEND_ACTIVE = false;
-
-      /** Returns true when connected to a live Flask + SQLite + yfinance backend (local or cloud). */
-      function isLocalFlaskBackend() {
-        if (FLASK_BACKEND_ACTIVE) return true;
-        try {
-          return (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port === "5000";
-        } catch (e) {
-          return false;
-        }
-      }
-
-      /** Displays an in-page toast notification without using alert(). */
+      /** Displays an in-page toast notification. */
       function showToast(message, type = "info") {
         const container = document.getElementById("toastContainer");
         if (!container) return;
@@ -549,7 +634,14 @@
         setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3200);
       }
 
-      /** Deterministic 32-bit PRNG (Mulberry32) used exclusively for forward Monte Carlo GBM paths. */
+      /** Formats a dollar amount cleanly. */
+      function fmtUsd(val) {
+        if (val === null || val === undefined || isNaN(val)) return "—";
+        const abs = Math.abs(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return (val < 0 ? "-$" : "$") + abs;
+      }
+
+      /** Deterministic 32-bit PRNG for Monte Carlo GBM paths. */
       function mulberry32(seed) {
         return function() {
           let t = seed += 0x6D2B79F5;
@@ -559,17 +651,12 @@
         };
       }
 
-      /** FNV-1a 32-bit string hash. */
       function hashString(str) {
         let h = 2166136261 >>> 0;
-        for (let i = 0; i < str.length; i++) {
-          h ^= str.charCodeAt(i);
-          h = Math.imul(h, 16777619);
-        }
+        for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
         return h >>> 0;
       }
 
-      /** Standard normal variate Z ~ N(0, 1) via Box-Muller transform (for Monte Carlo paths). */
       function boxMuller(rng) {
         let u = 0, v = 0;
         while (u === 0) u = rng();
@@ -577,531 +664,19 @@
         return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
       }
 
-      /** Determines if a ticker or search query is an ETF rather than an individual Stock. */
-      function isLikelyEtfTicker(ticker, rawInput) {
-        if (CATALOG[ticker]) return CATALOG[ticker].asset_type === "ETF";
-        if (KNOWN_ETF_SET.has(ticker)) return true;
-        if (/ETF|FUND|INDEX|TRUST|SPDR|VANGUARD|ISHARES|SCHWAB|INVESCO/i.test(rawInput || "")) return true;
-        return /^(SCH[A-Z]|XL[A-Z]{1,2}|ARK[A-Z]|QQQ[A-Z]?|SP[A-Z]{2}|AV[A-Z]{2}|DF[A-Z]{2}|JE[A-Z]{2}|VG[A-Z]{2}|VT[A-Z]{1,2}|BN[A-Z]{1,2})$/.test(ticker);
+      function inferAssetType(ticker) {
+        if (CATALOG[ticker]) return CATALOG[ticker].asset_type;
+        if (KNOWN_ETF_SET.has(ticker)) return "ETF";
+        return /^(SCH[A-Z]|XL[A-Z]{1,2}|ARK[A-Z]|QQQ[A-Z]?|SP[A-Z]{2}|VT[A-Z]{1,2}|BN[A-Z]{1,2})$/.test(ticker) ? "ETF" : "Stock";
       }
 
-      /** Resolves basic ticker metadata (never invents prices). */
-      function resolveAssetMetadata(rawInput, forcedType = "auto") {
-        const cleaned = rawInput.trim().toUpperCase();
-        if (CATALOG[cleaned]) {
-          const copy = JSON.parse(JSON.stringify(CATALOG[cleaned]));
-          if (forcedType === "ETF" || forcedType === "Stock") copy.asset_type = forcedType;
-          return copy;
-        }
-        const ticker = cleaned.split(/\s+/)[0].replace(/[^A-Z0-9.-]/g, "").slice(0, 8) || "CUSTOM";
-        if (CATALOG[ticker]) {
-          const copy = JSON.parse(JSON.stringify(CATALOG[ticker]));
-          if (forcedType === "ETF" || forcedType === "Stock") copy.asset_type = forcedType;
-          return copy;
-        }
-        const isEtf = forcedType === "ETF" ? true : (forcedType === "Stock" ? false : isLikelyEtfTicker(ticker, rawInput));
-        return {
-          ticker,
-          name: rawInput.trim().length > ticker.length ? rawInput.trim() : ticker,
-          asset_type: isEtf ? "ETF" : "Stock",
-          expense_ratio: 0.00,
-          dividend_yield: 0.00,
-          latest_price: null,
-          last_sync_date: null,
-          total_rows: 0,
-          data_source: "Pending Live Sync"
-        };
-      }
-
-      /** Manages persistent `holding.txt` watchlist synchronization. */
-      const HoldingTxtStore = {
-        formatFromAssets: function(assetsMap) {
-          const lines = ["# QuantPulse Persistent Watchlist File (holding.txt)", "# Format: TICKER,ASSET_TYPE,NAME"];
-          Object.values(assetsMap).forEach(a => lines.push(`${a.ticker},${a.asset_type || "ETF"},${(a.name || a.ticker).replace(/,/g, " ")}`));
-          return lines.join("\n") + "\n";
-        },
-        parseText: function(rawText) {
-          if (!rawText || typeof rawText !== "string") return [];
-          const out = [], seen = new Set();
-          rawText.split(/\r?\n/).forEach(rawLine => {
-            const line = rawLine.trim();
-            if (!line || line.startsWith("#")) return;
-            const parts = line.split(",").map(s => s.trim());
-            const ticker = (parts[0] || "").toUpperCase().replace(/[^A-Z0-9.-]/g, "");
-            if (!ticker || seen.has(ticker)) return;
-            seen.add(ticker);
-            const rawType = (parts[1] || "").toUpperCase();
-            out.push({ ticker, asset_type: rawType === "STOCK" ? "Stock" : (rawType === "ETF" ? "ETF" : "auto"), name: parts.slice(2).join(", ").trim() || ticker });
-          });
-          return out;
-        },
-        getRawText: function() {
-          try {
-            const s = localStorage.getItem(STORAGE_KEY_HOLDING_TXT) || localStorage.getItem(STORAGE_KEY_HOLDING_TXT_BACKUP);
-            if (s && s.trim()) return s;
-          } catch (e) {}
-          return INITIAL_HOLDING_TXT_CONTENT;
-        },
-        saveFromAssets: function(assetsMap) {
-          const content = this.formatFromAssets(assetsMap);
-          try {
-            localStorage.setItem(STORAGE_KEY_HOLDING_TXT, content);
-            localStorage.setItem(STORAGE_KEY_HOLDING_TXT_BACKUP, content);
-          } catch (e) {}
-          const badge = document.getElementById("holdingTxtCountBadge");
-          if (badge) badge.textContent = String(Object.keys(assetsMap).length);
-          const ta = document.getElementById("holdingTxtTextarea");
-          if (ta && document.activeElement !== ta) ta.value = content;
-          if (isLocalFlaskBackend() && typeof fetch === "function") {
-            fetch(window.location.origin + "/api/holding_txt", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ content })
-            }).catch(() => {});
-          }
-        },
-        /** Attempts to load holding.txt from same-origin static/Flask host (supports GitHub Pages & localhost). */
-        tryFetchDiskHoldingTxt: function() {
-          if (typeof fetch !== "function") return;
-          if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
-          fetch("./holding.txt", { cache: "no-store" })
-            .then(r => r.ok ? r.text() : Promise.reject())
-            .then(text => {
-              const items = this.parseText(text);
-              let addedAny = false;
-              items.forEach(item => {
-                if (!SQLiteDB.assets[item.ticker]) {
-                  SQLiteDB.addAssetOnly(item.ticker, item.asset_type, item.name);
-                  if (!State.multiSelectedTickers.includes(item.ticker)) State.multiSelectedTickers.push(item.ticker);
-                  addedAny = true;
-                }
-              });
-              if (addedAny) {
-                SQLiteDB.persist(true);
-                saveUiState();
-                renderAll();
-              }
-            }).catch(() => {});
-        }
-      };
-
-      /** In-browser relational store synced strictly with real Yahoo Finance data (SQLite / market_data.json / Live YF). */
-      const SQLiteDB = {
-        assets: {},
-        daily_prices: {},
-        sync_log: [],
-
-        /** Initializes watchlist from localStorage/holding.txt and loads verified Yahoo Finance data. */
-        initAndAutoSync: function() {
-          let loadedTickers = null, savedCustomAssets = {};
-          try {
-            const raw = localStorage.getItem(STORAGE_KEY_DB);
-            if (raw) {
-              const p = JSON.parse(raw);
-              if (p && Array.isArray(p.tickers) && p.tickers.length > 0) loadedTickers = p.tickers;
-              if (p && p.customAssets) savedCustomAssets = p.customAssets;
-              if (p && Array.isArray(p.sync_log)) this.sync_log = p.sync_log.slice(-25);
-            }
-          } catch (e) {}
-
-          const holdingItems = HoldingTxtStore.parseText(HoldingTxtStore.getRawText());
-          const merged = [], seen = new Set();
-          (loadedTickers || holdingItems.map(i => i.ticker) || DEFAULT_WATCHLIST).forEach(t => {
-            const u = t.trim().toUpperCase();
-            if (u && !seen.has(u)) { seen.add(u); merged.push(u); }
-          });
-          holdingItems.forEach(i => {
-            if (!seen.has(i.ticker)) { seen.add(i.ticker); merged.push(i.ticker); }
-          });
-
-          this.assets = {};
-          this.daily_prices = {};
-          merged.forEach(upperT => {
-            const meta = CATALOG[upperT]
-              ? JSON.parse(JSON.stringify(CATALOG[upperT]))
-              : (savedCustomAssets[upperT] ? Object.assign({}, savedCustomAssets[upperT]) : resolveAssetMetadata(upperT));
-            meta.latest_price = null;
-            meta.total_rows = 0;
-            meta.last_sync_date = null;
-            meta.data_source = "Pending Live Sync";
-            this.assets[meta.ticker] = meta;
-          });
-
-          this.logSync("STARTUP_INIT_REAL_DATA_ONLY", Object.keys(this.assets));
-          this.persist(true);
-
-          const startStaticMode = () => {
-            HoldingTxtStore.tryFetchDiskHoldingTxt();
-            this.pullFromMarketDataJson().then((loaded) => {
-              if (!loaded) this.forceUpdateAll(true);
-            });
-          };
-
-          if (isLocalFlaskBackend()) {
-            FLASK_BACKEND_ACTIVE = true;
-            const label = document.getElementById("backendModeLabel");
-            if (label) label.textContent = "Flask + SQLite + Yahoo Finance Connected";
-            this.pullFromFlaskBackend();
-          } else if (typeof fetch === "function" && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
-            fetch(window.location.origin + "/api/health", { cache: "no-store" })
-              .then(r => r.ok ? r.json() : Promise.reject())
-              .then(info => {
-                if (info && info.status === "ok") {
-                  FLASK_BACKEND_ACTIVE = true;
-                  const label = document.getElementById("backendModeLabel");
-                  if (label) label.textContent = "Flask + SQLite + Yahoo Finance Connected";
-                  this.pullFromFlaskBackend();
-                } else {
-                  startStaticMode();
-                }
-              })
-              .catch(() => startStaticMode());
-          } else {
-            startStaticMode();
-          }
-        },
-
-        /** Loads real Yahoo Finance daily history generated by GitHub Actions (`./market_data.json`). */
-        pullFromMarketDataJson: function() {
-          if (typeof fetch !== "function") return Promise.resolve(false);
-          if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return Promise.resolve(false);
-          return fetch("./market_data.json", { cache: "no-store" })
-            .then(r => r.ok ? r.json() : Promise.reject())
-            .then(payload => {
-              if (!payload || !payload.prices) return false;
-              let loaded = 0;
-              Object.keys(payload.prices).forEach(t => {
-                const upperT = t.toUpperCase();
-                const pSeries = payload.prices[t];
-                if (!pSeries || !Array.isArray(pSeries.prices) || pSeries.prices.length < 2) return;
-                const meta = this.assets[upperT] || (payload.assets && payload.assets[t]) || resolveAssetMetadata(upperT);
-                if (payload.assets && payload.assets[t]) {
-                  meta.name = payload.assets[t].name || meta.name;
-                  meta.asset_type = payload.assets[t].asset_type || meta.asset_type;
-                }
-                meta.latest_price = pSeries.prices[pSeries.prices.length - 1];
-                meta.last_sync_date = pSeries.dates[pSeries.dates.length - 1];
-                meta.total_rows = pSeries.prices.length;
-                meta.data_source = "Yahoo Finance (market_data.json)";
-                this.assets[upperT] = meta;
-                this.daily_prices[upperT] = pSeries;
-                if (!State.multiSelectedTickers.includes(upperT)) State.multiSelectedTickers.push(upperT);
-                loaded++;
-              });
-              if (loaded > 0) {
-                const label = document.getElementById("backendModeLabel");
-                if (label) label.textContent = "Yahoo Finance (GitHub Actions JSON)";
-                this.logSync("LOAD_MARKET_DATA_JSON", Object.keys(this.daily_prices));
-                this.persist(true);
-                renderAll();
-              }
-              return loaded > 0;
-            })
-            .catch(() => false);
-        },
-
-        /** Fetches real SQLite assets and yfinance daily_prices from the local Flask server. */
-        pullFromFlaskBackend: function() {
-          if (!isLocalFlaskBackend() || typeof fetch !== "function") return;
-          Promise.all([
-            fetch(window.location.origin + "/api/assets").then(r => r.ok ? r.json() : Promise.reject()),
-            fetch(window.location.origin + "/api/prices").then(r => r.ok ? r.json() : Promise.reject())
-          ]).then(([assetsList, pricesRes]) => {
-            this.applyBackendPayload(assetsList, pricesRes && pricesRes.prices ? pricesRes.prices : {});
-          }).catch(() => {
-            showToast("Could not connect to local Flask SQLite server.", "error");
-          });
-        },
-
-        /** Applies verified assets and daily price series returned by Flask SQLite + yfinance. */
-        applyBackendPayload: function(assetsList, pricesMap) {
-          if (!Array.isArray(assetsList) || assetsList.length === 0) return;
-          let updatedCount = 0;
-          assetsList.forEach(row => {
-            const t = String(row.ticker || "").toUpperCase();
-            if (!t) return;
-            const baseMeta = this.assets[t] || CATALOG[t] || resolveAssetMetadata(t, row.asset_type);
-            baseMeta.name = row.name || baseMeta.name;
-            baseMeta.asset_type = row.asset_type || baseMeta.asset_type;
-            this.assets[t] = baseMeta;
-
-            const pSeries = pricesMap[t];
-            if (pSeries && Array.isArray(pSeries.prices) && pSeries.prices.length >= 2) {
-              this.daily_prices[t] = pSeries;
-              baseMeta.total_rows = pSeries.prices.length;
-              baseMeta.latest_price = pSeries.prices[pSeries.prices.length - 1];
-              baseMeta.last_sync_date = pSeries.dates[pSeries.dates.length - 1];
-              baseMeta.data_source = "Yahoo Finance (SQLite)";
-              updatedCount++;
-            } else {
-              baseMeta.data_source = "Unavailable";
-            }
-            if (!State.multiSelectedTickers.includes(t)) State.multiSelectedTickers.push(t);
-          });
-          this.logSync("FLASK_SQLITE_SYNC", Object.keys(this.daily_prices));
-          this.persist(true);
-          renderAll();
-          if (updatedCount > 0) showToast(`Loaded real Yahoo Finance data for ${updatedCount} holding(s).`, "success");
-        },
-
-        /** Adds a ticker entry without inventing any prices (waits for verified Yahoo Finance data). */
-        addAssetOnly: function(rawInput, forcedType = "auto", customName = null) {
-          const meta = resolveAssetMetadata(rawInput, forcedType);
-          if (customName && customName !== meta.ticker) meta.name = customName;
-          if (!this.assets[meta.ticker]) {
-            meta.latest_price = null;
-            meta.last_sync_date = null;
-            meta.total_rows = 0;
-            meta.data_source = "Pending Live Sync";
-            this.assets[meta.ticker] = meta;
-          }
-          CATALOG[meta.ticker] = Object.assign({}, CATALOG[meta.ticker] || {}, meta);
-          return this.assets[meta.ticker];
-        },
-
-        /**
-         * Fetches real 10-year daily prices from Yahoo Finance public chart API
-         * using multiple CORS proxy gateways when running as a static HTML app.
-         */
-        tryLiveMarketFetch: function(ticker) {
-          if (typeof fetch !== "function") return Promise.resolve(false);
-          if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return Promise.resolve(false);
-          const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
-          const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
-          const gateways = [];
-          if (CLOUDFLARE_WORKER_URL && CLOUDFLARE_WORKER_URL.trim() && !CLOUDFLARE_WORKER_URL.includes("__CLOUDFLARE_WORKER_URL__")) {
-            const baseWorker = CLOUDFLARE_WORKER_URL.trim().replace(/\/+$/, "");
-            gateways.push({ url: `${baseWorker}/?ticker=${encodeURIComponent(ticker)}&range=10y`, wrapped: false });
-          }
-          gateways.push(
-            { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q1)}`, wrapped: true },
-            { url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(q1)}`, wrapped: false },
-            { url: `https://corsproxy.io/?url=${encodeURIComponent(q1)}`, wrapped: false },
-            { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q2)}`, wrapped: true },
-            { url: q1, wrapped: false }
-          );
-          const tryNext = (idx) => {
-            if (idx >= gateways.length) {
-              if (this.assets[ticker] && !this.daily_prices[ticker]) {
-                this.assets[ticker].data_source = "Unavailable";
-                renderAll();
-              }
-              return Promise.resolve(false);
-            }
-            const gw = gateways[idx];
-            return fetch(gw.url)
-              .then(r => r.ok ? r.json() : Promise.reject())
-              .then(raw => {
-                const data = gw.wrapped && raw && typeof raw.contents === "string" ? JSON.parse(raw.contents) : raw;
-                const res = data && data.chart && data.chart.result && data.chart.result[0];
-                if (!res || !res.timestamp || !res.indicators || !res.indicators.quote) return Promise.reject();
-                const ts = res.timestamp, quoteObj = res.indicators.quote[0];
-                const adjObj = res.indicators.adjclose && res.indicators.adjclose[0];
-                const closeArr = quoteObj.close;
-                if (!closeArr || closeArr.length < 5) return Promise.reject();
-                const dates = [], prices = [], returns = [];
-                let prev = null;
-                for (let i = 0; i < ts.length; i++) {
-                  const p = closeArr[i];
-                  if (p === null || p === undefined || isNaN(p) || p <= 0) continue;
-                  dates.push(new Date(ts[i] * 1000).toISOString().slice(0, 10));
-                  prices.push(Number(p.toFixed(2)));
-                  const adjP = adjObj && adjObj.adjclose && adjObj.adjclose[i] > 0 ? adjObj.adjclose[i] : p;
-                  returns.push(Number((prev ? (adjP / prev) - 1.0 : 0.0).toFixed(6)));
-                  prev = adjP;
-                }
-                if (prices.length >= 2 && this.assets[ticker]) {
-                  this.daily_prices[ticker] = { dates, prices, returns };
-                  this.assets[ticker].latest_price = prices[prices.length - 1];
-                  this.assets[ticker].total_rows = prices.length;
-                  this.assets[ticker].last_sync_date = dates[dates.length - 1];
-                  this.assets[ticker].data_source = "Yahoo Finance (Live)";
-                  if (res.meta && (res.meta.longName || res.meta.shortName)) {
-                    this.assets[ticker].name = res.meta.longName || res.meta.shortName;
-                  }
-                  this.persist();
-                  renderAll();
-                  return true;
-                }
-                return false;
-              })
-              .catch(() => tryNext(idx + 1));
-          };
-          return tryNext(0);
-        },
-
-        /**
-         * Adds a new ETF or Stock, saves it to holding.txt/SQLite, pulls real Yahoo Finance data
-         * for it, and refreshes all existing holdings.
-         */
-        addAssetAndSyncAll: function(rawInput, forcedType = "auto") {
-          const meta = this.addAssetOnly(rawInput, forcedType);
-          this.logSync("ADD_AND_SYNC_ALL", Object.keys(this.assets));
-          this.persist();
-          if (!State.multiSelectedTickers.includes(meta.ticker)) State.multiSelectedTickers.push(meta.ticker);
-          saveUiState();
-          renderAll();
-
-          setSyncingUi(true);
-          if (isLocalFlaskBackend() && typeof fetch === "function") {
-            fetch(window.location.origin + "/api/assets", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                ticker: meta.ticker,
-                name: meta.name,
-                asset_type: meta.asset_type,
-                expense_ratio: meta.expense_ratio || 0,
-                description: meta.description || "",
-                sync_all: true
-              })
-            })
-              .then(r => r.ok ? r.json() : Promise.reject())
-              .then(res => {
-                if (res && res.assets) this.applyBackendPayload(res.assets, res.prices || {});
-              })
-              .catch(() => {
-                showToast(`Could not reach Flask server to fetch ${meta.ticker}.`, "error");
-              })
-              .finally(() => setSyncingUi(false));
-          } else {
-            this.forceUpdateAll(false).finally(() => setSyncingUi(false));
-          }
-          return meta;
-        },
-
-        /** Forces a live Yahoo Finance data refresh for all holdings. */
-        forceUpdateAll: function(silent = false) {
-          const tickers = Object.keys(this.assets);
-          if (tickers.length === 0) return Promise.resolve();
-          if (!silent) setSyncingUi(true);
-
-          if (isLocalFlaskBackend() && typeof fetch === "function") {
-            return fetch(window.location.origin + "/api/sync_all", { method: "POST" })
-              .then(r => r.ok ? r.json() : Promise.reject())
-              .then(res => {
-                if (res && res.assets) this.applyBackendPayload(res.assets, res.prices || {});
-              })
-              .catch(() => {
-                if (!silent) showToast("Could not reach local Flask server.", "error");
-              })
-              .finally(() => { if (!silent) setSyncingUi(false); });
-          }
-
-          const staggered = tickers.map((t, idx) => new Promise(resolve => setTimeout(() => this.tryLiveMarketFetch(t).then(resolve), idx * 200)));
-          return Promise.all(staggered).then(results => {
-            const liveCount = results.filter(Boolean).length;
-            this.logSync("MANUAL_FORCE_UPDATE_ALL", tickers);
-            this.persist();
-            renderAll();
-            if (!silent) {
-              if (liveCount > 0) showToast(`Synced real Yahoo Finance data for ${liveCount}/${tickers.length} holding(s).`, "success");
-              else showToast("Unable to fetch live market data right now. Please try again shortly.", "warn");
-            }
-          }).finally(() => { if (!silent) setSyncingUi(false); });
-        },
-
-        /** Toggles an asset's type between ETF and Stock and persists changes. */
-        toggleAssetType: function(ticker) {
-          const meta = this.assets[ticker];
-          if (!meta) return null;
-          meta.asset_type = meta.asset_type === "ETF" ? "Stock" : "ETF";
-          this.persist();
-          if (isLocalFlaskBackend() && typeof fetch === "function") {
-            fetch(window.location.origin + "/api/assets", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ticker: meta.ticker, name: meta.name, asset_type: meta.asset_type, expense_ratio: meta.expense_ratio || 0, sync_all: false })
-            }).catch(() => {});
-          }
-          return meta;
-        },
-
-        /** Removes an asset from SQLite, holding.txt, and active selection. */
-        deleteAsset: function(ticker) {
-          if (!this.assets[ticker]) return false;
-          delete this.assets[ticker];
-          delete this.daily_prices[ticker];
-          State.multiSelectedTickers = State.multiSelectedTickers.filter(t => t !== ticker);
-          if (State.focusedSingleTicker === ticker) State.focusedSingleTicker = null;
-          this.logSync("DELETE_TICKER", [ticker]);
-          this.persist();
-          if (isLocalFlaskBackend() && typeof fetch === "function") {
-            fetch(window.location.origin + `/api/assets/${encodeURIComponent(ticker)}`, { method: "DELETE" }).catch(() => {});
-          }
-          return true;
-        },
-
-        /** Restores default watchlist tickers while preserving user additions. */
-        restoreDefaults: function() {
-          DEFAULT_WATCHLIST.forEach(t => {
-            if (!this.assets[t]) this.addAssetOnly(t, "auto");
-            if (!State.multiSelectedTickers.includes(t)) State.multiSelectedTickers.push(t);
-          });
-          this.persist();
-          this.forceUpdateAll(false);
-        },
-
-        /** Records an audit entry in the in-memory sync_log table. */
-        logSync: function(action, tickers) {
-          this.sync_log.unshift({
-            sync_id: this.sync_log.length + 1,
-            timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
-            action,
-            tickers_synced: tickers.join(", "),
-            latest_date: TODAY_STR,
-            total_db_rows: this.getTotalPriceRows()
-          });
-          if (this.sync_log.length > 30) this.sync_log.length = 30;
-        },
-
-        /** Returns total number of verified daily price rows across all holdings. */
-        getTotalPriceRows: function() {
-          return Object.values(this.daily_prices).reduce((acc, s) => acc + (s && s.prices ? s.prices.length : 0), 0);
-        },
-
-        /** Persists watchlist metadata and sync_log to localStorage and holding.txt. */
-        persist: function(skipHoldingSave = false) {
-          try {
-            localStorage.setItem(STORAGE_KEY_DB, JSON.stringify({
-              tickers: Object.keys(this.assets),
-              customAssets: this.assets,
-              sync_log: this.sync_log
-            }));
-          } catch (e) {}
-          if (!skipHoldingSave) HoldingTxtStore.saveFromAssets(this.assets);
-        },
-
-        /** Executes a simple inspection query against assets or sync_log. */
-        executeQuery: function(sqlText) {
-          const q = sqlText.trim().toLowerCase();
-          if (q.includes("from sync_log")) {
-            return {
-              columns: ["sync_id", "timestamp", "action", "tickers_synced", "latest_date", "total_db_rows"],
-              rows: this.sync_log.map(r => [r.sync_id, r.timestamp, r.action, r.tickers_synced, r.latest_date, r.total_db_rows])
-            };
-          }
-          return {
-            columns: ["ticker", "name", "asset_type", "latest_price", "last_sync_date", "total_rows", "source"],
-            rows: Object.values(this.assets).map(a => [
-              a.ticker, a.name, a.asset_type,
-              a.latest_price != null ? "$" + a.latest_price.toFixed(2) : "—",
-              a.last_sync_date || "—", a.total_rows || 0, a.data_source || "Pending"
-            ])
-          };
-        }
-      };
-
-      /** Toggles visual spinning state on the Sync All button. */
       function setSyncingUi(active) {
-        State.isSyncing = active;
         const icon = document.getElementById("syncAllIcon");
         const btn = document.getElementById("syncAllBtn");
         if (icon) icon.classList.toggle("animate-spin-slow", active);
         if (btn) btn.disabled = active;
       }
 
-      /** Saves UI selection & timeframe state to localStorage. */
       function saveUiState() {
         try {
           localStorage.setItem(STORAGE_KEY_UI, JSON.stringify({
@@ -1113,29 +688,126 @@
         } catch (e) {}
       }
 
-      /** Loads UI selection & timeframe state from localStorage. */
       function loadUiState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY_UI);
           if (raw) {
             const p = JSON.parse(raw);
             if (p && Array.isArray(p.multiSelectedTickers)) {
-              State.multiSelectedTickers = p.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
-            } else {
-              State.multiSelectedTickers = Object.keys(SQLiteDB.assets);
+              State.multiSelectedTickers = p.multiSelectedTickers.filter(t => Boolean(Store.assets[t]));
             }
-            if (p && p.focusedSingleTicker && SQLiteDB.assets[p.focusedSingleTicker]) {
+            if (p && p.focusedSingleTicker && Store.assets[p.focusedSingleTicker]) {
               State.focusedSingleTicker = p.focusedSingleTicker;
             }
             if (p && p.timeframe) State.timeframe = p.timeframe;
             if (p && p.mcSimCount) State.mcSimCount = Math.min(5000, Math.max(10, parseInt(p.mcSimCount, 10) || 250));
-            return;
           }
         } catch (e) {}
-        State.multiSelectedTickers = Object.keys(SQLiteDB.assets);
+        if (State.multiSelectedTickers.length === 0) {
+          State.multiSelectedTickers = Object.keys(Store.assets);
+        }
       }
 
-      /** Returns the number of trading days corresponding to a timeframe button. */
+      /** Applies bootstrap/sync JSON returned by local Flask app.py. */
+      function applyServerPayload(payload) {
+        if (!payload) return;
+        if (Array.isArray(payload.assets)) {
+          const nextAssets = {};
+          payload.assets.forEach(row => {
+            const t = String(row.ticker || "").toUpperCase();
+            if (!t) return;
+            const pSeries = payload.prices && payload.prices[t];
+            nextAssets[t] = {
+              ticker: t,
+              name: row.name || (CATALOG[t] ? CATALOG[t].name : t),
+              asset_type: row.asset_type || inferAssetType(t),
+              last_sync_date: pSeries && pSeries.dates.length ? pSeries.dates[pSeries.dates.length - 1] : row.last_sync_date,
+              latest_price: pSeries && pSeries.prices.length ? pSeries.prices[pSeries.prices.length - 1] : null,
+              total_rows: pSeries && pSeries.prices ? pSeries.prices.length : 0
+            };
+          });
+          Store.assets = nextAssets;
+        }
+        if (payload.prices && typeof payload.prices === "object") {
+          Store.daily_prices = payload.prices;
+        }
+        if (Array.isArray(payload.transactions)) {
+          Store.transactions = payload.transactions;
+        }
+        const badge = document.getElementById("holdingTxtCountBadge");
+        if (badge) badge.textContent = String(Object.keys(Store.assets).length);
+      }
+
+      /** Bootstraps from local Flask server `/api/bootstrap`. */
+      async function bootstrapFromLocalServer() {
+        setSyncingUi(true);
+        try {
+          const resp = await fetch("/api/bootstrap", { cache: "no-store" });
+          if (!resp.ok) throw new Error("Local server unavailable");
+          const data = await resp.json();
+          applyServerPayload(data);
+          loadUiState();
+          renderAll();
+        } catch (err) {
+          const label = document.getElementById("backendModeLabel");
+          if (label) {
+            label.textContent = "Run `python app.py` locally";
+            label.className = "text-[11px] text-amber-400 mt-0.5";
+          }
+          renderAll();
+        } finally {
+          setSyncingUi(false);
+        }
+      }
+
+      /** Adds a ticker and syncs all holdings via local Flask + yfinance. */
+      async function addAssetAndSyncAll(rawInput) {
+        const cleaned = rawInput.trim().toUpperCase().split(/\s+/)[0].replace(/[^A-Z0-9.-]/g, "").slice(0, 10);
+        if (!cleaned) return;
+        setSyncingUi(true);
+        showToast(`Adding ${cleaned} & syncing latest Yahoo Finance data for all holdings...`, "info");
+        try {
+          const resp = await fetch("/api/assets", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ticker: cleaned,
+              name: CATALOG[cleaned] ? CATALOG[cleaned].name : cleaned,
+              asset_type: inferAssetType(cleaned),
+              sync_all: true
+            })
+          });
+          if (!resp.ok) throw new Error("Failed to add asset");
+          const data = await resp.json();
+          applyServerPayload(data);
+          if (!State.multiSelectedTickers.includes(cleaned)) State.multiSelectedTickers.push(cleaned);
+          saveUiState();
+          renderAll();
+          showToast(`Synced ${cleaned} and refreshed all holdings.`, "success");
+        } catch (err) {
+          showToast(`Could not sync ${cleaned}. Make sure python app.py is running.`, "error");
+        } finally {
+          setSyncingUi(false);
+        }
+      }
+
+      /** Forces a full refresh of all holdings via local Flask + yfinance. */
+      async function syncAllHoldings() {
+        setSyncingUi(true);
+        try {
+          const resp = await fetch("/api/sync_all", { method: "POST" });
+          if (!resp.ok) throw new Error("Sync failed");
+          const data = await resp.json();
+          applyServerPayload(data);
+          renderAll();
+          showToast("Refreshed latest Yahoo Finance prices for all holdings.", "success");
+        } catch (err) {
+          showToast("Could not connect to local Python server.", "error");
+        } finally {
+          setSyncingUi(false);
+        }
+      }
+
       function getTimeframeDayCount(tf, dates) {
         if (!dates || dates.length === 0) return 252;
         if (tf === "1M") return Math.min(dates.length, 21);
@@ -1152,9 +824,8 @@
         return dates.length;
       }
 
-      /** Slices a ticker's daily series to the active timeframe (keeping 100% daily resolution). */
       function getSlicedSeries(ticker, tf) {
-        const s = SQLiteDB.daily_prices[ticker];
+        const s = Store.daily_prices[ticker];
         if (!s || !s.prices || s.prices.length < 2) return null;
         const count = getTimeframeDayCount(tf, s.dates);
         const start = Math.max(0, s.prices.length - count);
@@ -1165,13 +836,162 @@
         };
       }
 
-      /** Computes quantitative metrics (Return, CAGR, Vol, Sharpe, MaxDD, Drawdowns) for a daily price array. */
-      function computeMetricsFromPrices(prices, returns) {
+      /**
+       * Computes actual portfolio positions and daily Market Value vs. Cost Basis
+       * from logged BUY / SELL / DRIP transactions over the active timeframe.
+       */
+      function computeInvestmentsState(filterTickers = null) {
+        const txs = [...Store.transactions]
+          .filter(tx => !filterTickers || filterTickers.includes(tx.ticker))
+          .sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id - b.id);
+
+        const posMap = {};
+        let realizedPnl = 0;
+
+        txs.forEach(tx => {
+          const t = tx.ticker;
+          if (!posMap[t]) posMap[t] = { ticker: t, shares: 0, costBasis: 0 };
+          const sh = Number(tx.shares) || 0;
+          const px = Number(tx.price_per_share) || 0;
+          const fee = Number(tx.fees) || 0;
+          if (tx.action === "BUY" || tx.action === "DRIP") {
+            posMap[t].shares += sh;
+            posMap[t].costBasis += (tx.action === "BUY" ? (sh * px + fee) : 0);
+          } else if (tx.action === "SELL") {
+            const avgCost = posMap[t].shares > 0 ? posMap[t].costBasis / posMap[t].shares : 0;
+            const soldShares = Math.min(sh, posMap[t].shares);
+            realizedPnl += (soldShares * px - fee) - (soldShares * avgCost);
+            posMap[t].shares = Math.max(0, posMap[t].shares - soldShares);
+            posMap[t].costBasis = Math.max(0, posMap[t].costBasis - soldShares * avgCost);
+          }
+        });
+
+        let totalMarketValue = 0, totalCostBasis = 0;
+        const openPositions = Object.values(posMap).filter(p => p.shares > 0.00001).map(p => {
+          const latestPx = Store.assets[p.ticker] && Store.assets[p.ticker].latest_price != null ? Store.assets[p.ticker].latest_price : 0;
+          const mktVal = p.shares * latestPx;
+          const pnl = mktVal - p.costBasis;
+          const pnlPct = p.costBasis > 0 ? (pnl / p.costBasis) * 100 : 0;
+          totalMarketValue += mktVal;
+          totalCostBasis += p.costBasis;
+          return {
+            ticker: p.ticker,
+            shares: p.shares,
+            avgCost: p.shares > 0 ? p.costBasis / p.shares : 0,
+            latestPrice: latestPx,
+            marketValue: mktVal,
+            costBasis: p.costBasis,
+            pnl,
+            pnlPct
+          };
+        });
+
+        // Build daily Market Value vs Cost Basis time series across active timeframe
+        let dailyTimeline = null;
+        if (txs.length > 0) {
+          const involvedTickers = [...new Set(txs.map(tx => tx.ticker))].filter(t => Store.daily_prices[t] && Store.daily_prices[t].dates.length > 1);
+          if (involvedTickers.length > 0) {
+            const dateSet = new Set();
+            const priceLookup = {};
+            involvedTickers.forEach(t => {
+              const s = Store.daily_prices[t];
+              priceLookup[t] = {};
+              for (let i = 0; i < s.dates.length; i++) {
+                dateSet.add(s.dates[i]);
+                priceLookup[t][s.dates[i]] = s.prices[i];
+              }
+            });
+            const allDates = [...dateSet].sort();
+            const firstTxDate = txs[0].trade_date;
+            const relevantDates = allDates.filter(d => d >= firstTxDate);
+            const tfCount = getTimeframeDayCount(State.timeframe, allDates);
+            const tfStartDate = allDates[Math.max(0, allDates.length - tfCount)];
+
+            const runShares = {}, runCost = {}, lastKnownPx = {};
+            let txIdx = 0;
+            const outDates = [], outVal = [], outCost = [];
+
+            for (const d of relevantDates) {
+              while (txIdx < txs.length && txs[txIdx].trade_date <= d) {
+                const tx = txs[txIdx];
+                const t = tx.ticker;
+                if (!runShares[t]) { runShares[t] = 0; runCost[t] = 0; }
+                const sh = Number(tx.shares) || 0, px = Number(tx.price_per_share) || 0, fee = Number(tx.fees) || 0;
+                if (tx.action === "BUY" || tx.action === "DRIP") {
+                  runShares[t] += sh;
+                  runCost[t] += (tx.action === "BUY" ? (sh * px + fee) : 0);
+                } else if (tx.action === "SELL") {
+                  const avg = runShares[t] > 0 ? runCost[t] / runShares[t] : 0;
+                  const sold = Math.min(sh, runShares[t]);
+                  runShares[t] = Math.max(0, runShares[t] - sold);
+                  runCost[t] = Math.max(0, runCost[t] - sold * avg);
+                }
+                txIdx++;
+              }
+              let dayVal = 0, dayCost = 0;
+              involvedTickers.forEach(t => {
+                if (priceLookup[t][d] != null) lastKnownPx[t] = priceLookup[t][d];
+                const px = lastKnownPx[t] || 0;
+                if (runShares[t] > 0) {
+                  dayVal += runShares[t] * px;
+                  dayCost += runCost[t];
+                }
+              });
+              if (d >= tfStartDate) {
+                outDates.push(d);
+                outVal.push(Number(dayVal.toFixed(2)));
+                outCost.push(Number(dayCost.toFixed(2)));
+              }
+            }
+            if (outDates.length >= 2) {
+              dailyTimeline = { dates: outDates, values: outVal, costBasis: outCost };
+            }
+          }
+        }
+
+        return { openPositions, totalMarketValue, totalCostBasis, unrealizedPnl: totalMarketValue - totalCostBasis, realizedPnl, dailyTimeline, hasTrades: txs.length > 0 };
+      }
+
+      /**
+       * Computes combined ACTUAL dollar value series across multiple selected tickers
+       * (uses logged share counts if trades exist for them; otherwise 1 share each of actual price — NEVER $10,000 base).
+       */
+      function computeCombinedActualSeries(tickers, tf) {
+        const inv = computeInvestmentsState(tickers);
+        if (inv.hasTrades && inv.dailyTimeline && inv.dailyTimeline.dates.length >= 2) {
+          return {
+            dates: inv.dailyTimeline.dates,
+            prices: inv.dailyTimeline.values,
+            costBasis: inv.dailyTimeline.costBasis,
+            modeLabel: "Actual Portfolio Value ($)"
+          };
+        }
+        const slicedList = tickers.map(t => getSlicedSeries(t, tf)).filter(Boolean);
+        if (slicedList.length === 0) return null;
+        const minLen = Math.min(...slicedList.map(s => s.prices.length));
+        const refDates = slicedList[0].dates.slice(slicedList[0].dates.length - minLen);
+        const totalPrices = new Array(minLen).fill(0);
+        slicedList.forEach(s => {
+          const offset = s.prices.length - minLen;
+          for (let i = 0; i < minLen; i++) {
+            totalPrices[i] += s.prices[offset + i];
+          }
+        });
+        return {
+          dates: refDates,
+          prices: totalPrices.map(v => Number(v.toFixed(2))),
+          costBasis: null,
+          modeLabel: "Combined Actual Price (1 Share Each)"
+        };
+      }
+
+      function computeMetricsFromPrices(prices) {
         if (!prices || prices.length < 2) {
-          return { totalReturn: 0, cagr: 0, vol: 0, sharpe: 0, maxDd: 0, drawdowns: [0], dailyReturns: [0] };
+          return { totalReturn: 0, dollarChange: 0, cagr: 0, vol: 0, sharpe: 0, maxDd: 0, drawdowns: [0], dailyReturns: [0] };
         }
         const startP = prices[0], endP = prices[prices.length - 1];
         const totalReturn = startP > 0 ? (endP / startP) - 1 : 0;
+        const dollarChange = endP - startP;
         const years = Math.max(1 / 252, (prices.length - 1) / 252);
         const cagr = endP > 0 && startP > 0 ? Math.pow(endP / startP, 1 / years) - 1 : 0;
 
@@ -1191,40 +1011,15 @@
           if (dd < maxDd) maxDd = dd;
           return Number((dd * 100).toFixed(2));
         });
-        return { totalReturn, cagr, vol, sharpe, maxDd, drawdowns, dailyReturns: dr };
+        return { totalReturn, dollarChange, cagr, vol, sharpe, maxDd, drawdowns, dailyReturns: dr };
       }
 
-      /** Computes an equal-weighted Combined Total ($10,000 base) series across multiple tickers. */
-      function computeCombinedTotalSeries(tickers, tf) {
-        const slicedList = tickers.map(t => getSlicedSeries(t, tf)).filter(Boolean);
-        if (slicedList.length === 0) return null;
-        const minLen = Math.min(...slicedList.map(s => s.prices.length));
-        const refDates = slicedList[0].dates.slice(slicedList[0].dates.length - minLen);
-        const totalPrices = new Array(minLen).fill(0);
-        slicedList.forEach(s => {
-          const offset = s.prices.length - minLen;
-          const base = s.prices[offset] || 1;
-          for (let i = 0; i < minLen; i++) {
-            totalPrices[i] += (10000 / slicedList.length) * (s.prices[offset + i] / base);
-          }
-        });
-        return {
-          dates: refDates,
-          prices: totalPrices.map(v => Number(v.toFixed(2)))
-        };
-      }
-
-      /** Destroys an existing Chart.js instance before re-rendering. */
       function destroyChart(key) {
-        if (chartInstances[key]) {
-          chartInstances[key].destroy();
-          chartInstances[key] = null;
-        }
+        if (chartInstances[key]) { chartInstances[key].destroy(); chartInstances[key] = null; }
       }
 
-      /** Renders the top filter pills, Select All/Deselect All button, and timeframe highlights. */
       function renderFilterControls() {
-        const allTickers = Object.keys(SQLiteDB.assets);
+        const allTickers = Object.keys(Store.assets);
         const selectedSet = new Set(State.multiSelectedTickers);
         const allSelected = allTickers.length > 0 && State.multiSelectedTickers.length === allTickers.length;
 
@@ -1234,14 +1029,12 @@
         const pillsEl = document.getElementById("tickerFilterPills");
         if (pillsEl) {
           pillsEl.innerHTML = allTickers.map(t => {
-            const a = SQLiteDB.assets[t];
+            const a = Store.assets[t];
             const active = selectedSet.has(t);
             const dotColor = a.asset_type === "ETF" ? "bg-indigo-400" : "bg-emerald-400";
             return `
               <button data-ticker="${t}" type="button" class="ticker-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                active
-                  ? "bg-indigo-600/20 border-indigo-500/60 text-white"
-                  : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
+                active ? "bg-indigo-600/20 border-indigo-500/60 text-white" : "bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200"
               }">
                 <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
                 <span>${t}</span>
@@ -1275,23 +1068,20 @@
         if (banner) banner.classList.toggle("hidden", State.multiSelectedTickers.length > 0);
       }
 
-      /** Renders the KPI strip and Price Over Time chart (Combined Total when multi, or focused single stock). */
+      /** Renders KPIs & Actual Price Over Time chart. */
       function renderOverviewAndKpis() {
-        const allSelected = State.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
-        const missingLive = allSelected.filter(t => !SQLiteDB.daily_prices[t] || SQLiteDB.daily_prices[t].prices.length < 2);
+        const allSelected = State.multiSelectedTickers.filter(t => Boolean(Store.assets[t]));
+        const missingLive = allSelected.filter(t => !Store.daily_prices[t] || Store.daily_prices[t].prices.length < 2);
         const warnBanner = document.getElementById("liveDataWarningBanner");
         const missingEl = document.getElementById("missingTickersList");
         if (warnBanner && missingEl) {
           warnBanner.classList.toggle("hidden", missingLive.length === 0);
           missingEl.textContent = missingLive.join(", ");
         }
-        const selected = allSelected.filter(t => SQLiteDB.daily_prices[t] && SQLiteDB.daily_prices[t].prices.length >= 2);
-        const hasSelection = selected.length > 0;
 
-        // Validate focusedSingleTicker
-        if (State.focusedSingleTicker && !selected.includes(State.focusedSingleTicker)) {
-          State.focusedSingleTicker = null;
-        }
+        const selected = allSelected.filter(t => Store.daily_prices[t] && Store.daily_prices[t].prices.length >= 2);
+        const hasSelection = selected.length > 0;
+        if (State.focusedSingleTicker && !selected.includes(State.focusedSingleTicker)) State.focusedSingleTicker = null;
 
         const isSingleMode = hasSelection && (selected.length === 1 || Boolean(State.focusedSingleTicker));
         const activeTicker = isSingleMode ? (State.focusedSingleTicker || selected[0]) : null;
@@ -1300,91 +1090,101 @@
         if (isSingleMode && activeTicker) {
           activeSeries = getSlicedSeries(activeTicker, State.timeframe);
         } else if (hasSelection) {
-          activeSeries = computeCombinedTotalSeries(selected, State.timeframe);
+          activeSeries = computeCombinedActualSeries(selected, State.timeframe);
         }
 
         const titleEl = document.getElementById("priceChartTitle");
         const subEl = document.getElementById("priceChartSubtitle");
         const backBtn = document.getElementById("backToTotalBtn");
+        const totalRows = Object.values(Store.daily_prices).reduce((a, s) => a + (s && s.prices ? s.prices.length : 0), 0);
+        document.getElementById("kpiSyncRowsVal").textContent = `${totalRows.toLocaleString()} rows`;
 
         if (!hasSelection || !activeSeries) {
-          ["kpiReturnVal", "kpiCagrVal", "kpiVolVal", "kpiSharpeVal", "kpiMaxDdVal"].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = "—";
+          ["kpiPriceVal", "kpiReturnVal", "kpiCagrVal", "kpiVolVal", "kpiSharpeVal"].forEach(id => {
+            document.getElementById(id).textContent = "—";
           });
-          document.getElementById("kpiValueVal").textContent = "$10,000 → —";
-          document.getElementById("kpiSyncRowsVal").textContent = String(SQLiteDB.getTotalPriceRows().toLocaleString());
+          document.getElementById("kpiStartEndVal").textContent = "Start → Latest";
+          document.getElementById("kpiDollarChangeVal").textContent = "$ Change";
+          document.getElementById("kpiMaxDdVal").textContent = "Max DD: —";
           destroyChart("price");
           return null;
         }
 
-        const metrics = computeMetricsFromPrices(activeSeries.prices, activeSeries.returns);
-        const retPct = (metrics.totalReturn * 100).toFixed(2);
-        const endVal = Math.round(10000 * (1 + metrics.totalReturn)).toLocaleString();
+        const metrics = computeMetricsFromPrices(activeSeries.prices);
+        const startP = activeSeries.prices[0], endP = activeSeries.prices[activeSeries.prices.length - 1];
+        document.getElementById("kpiPriceLabel").textContent = isSingleMode ? `${activeTicker} Actual Price` : (activeSeries.costBasis ? "Portfolio Value" : "Combined Actual $");
+        document.getElementById("kpiPriceVal").textContent = fmtUsd(endP);
+        document.getElementById("kpiStartEndVal").textContent = `${fmtUsd(startP)} → ${fmtUsd(endP)}`;
 
         const retEl = document.getElementById("kpiReturnVal");
-        retEl.textContent = `${metrics.totalReturn >= 0 ? "+" : ""}${retPct}%`;
+        retEl.textContent = `${metrics.totalReturn >= 0 ? "+" : ""}${(metrics.totalReturn * 100).toFixed(2)}%`;
         retEl.className = `text-xl font-bold mt-1 ${metrics.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400"}`;
-        document.getElementById("kpiValueVal").textContent = `$10,000 → $${endVal}`;
+        document.getElementById("kpiDollarChangeVal").textContent = `${metrics.dollarChange >= 0 ? "+" : ""}${fmtUsd(metrics.dollarChange)}`;
         document.getElementById("kpiCagrVal").textContent = `${(metrics.cagr * 100).toFixed(2)}%`;
         document.getElementById("kpiVolVal").textContent = `${(metrics.vol * 100).toFixed(2)}%`;
         document.getElementById("kpiSharpeVal").textContent = metrics.sharpe.toFixed(2);
-        document.getElementById("kpiMaxDdVal").textContent = `${(metrics.maxDd * 100).toFixed(2)}%`;
-        document.getElementById("kpiSyncRowsVal").textContent = `${SQLiteDB.getTotalPriceRows().toLocaleString()} rows`;
-        document.getElementById("kpiSyncDateVal").textContent = `Last sync: ${activeSeries.dates[activeSeries.dates.length - 1]}`;
+        document.getElementById("kpiMaxDdVal").textContent = `Max DD: ${(metrics.maxDd * 100).toFixed(2)}%`;
+        document.getElementById("kpiSyncDateVal").textContent = `Latest: ${activeSeries.dates[activeSeries.dates.length - 1]}`;
 
         if (isSingleMode && activeTicker) {
-          const meta = SQLiteDB.assets[activeTicker];
-          titleEl.textContent = `Price Over Time — ${activeTicker} (${meta.name})`;
-          subEl.textContent = `Daily closing prices (${activeSeries.dates.length} trading days). Click ${activeTicker} again or Total to return.`;
+          const meta = Store.assets[activeTicker];
+          titleEl.textContent = `Actual Price Over Time — ${activeTicker} (${meta.name})`;
+          subEl.textContent = `Daily Yahoo Finance closing price (${activeSeries.dates.length} trading days). Click ${activeTicker} again or Total to return.`;
           backBtn.classList.toggle("hidden", selected.length <= 1);
         } else {
-          titleEl.textContent = `Price Over Time — Combined Total (${selected.length} Holdings, $10,000 Base)`;
-          subEl.textContent = `Showing Combined Total only (${activeSeries.dates.length} daily trading sessions). Click any row on the right to view a single holding.`;
+          titleEl.textContent = `${activeSeries.modeLabel} — ${selected.length} Holdings`;
+          subEl.textContent = `Daily actual dollar total (${activeSeries.dates.length} trading days). Click any row on the right to view a single holding.`;
           backBtn.classList.add("hidden");
         }
 
-        // Daily Price Over Time Chart (every daily point, NO weekly downsampling)
         destroyChart("price");
         const ctx = document.getElementById("priceOverTimeChart").getContext("2d");
         const gradient = ctx.createLinearGradient(0, 0, 0, 300);
         gradient.addColorStop(0, isSingleMode ? "rgba(6, 182, 212, 0.28)" : "rgba(99, 102, 241, 0.30)");
         gradient.addColorStop(1, "rgba(15, 23, 42, 0.0)");
 
+        const datasets = [{
+          label: isSingleMode ? `${activeTicker} Price ($)` : activeSeries.modeLabel,
+          data: activeSeries.prices,
+          borderColor: isSingleMode ? "#06b6d4" : "#6366f1",
+          backgroundColor: gradient,
+          borderWidth: 2,
+          fill: true,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          tension: 0.08
+        }];
+        if (!isSingleMode && activeSeries.costBasis) {
+          datasets.push({
+            label: "Cost Basis ($)",
+            data: activeSeries.costBasis,
+            borderColor: "#94a3b8",
+            borderWidth: 1.5,
+            borderDash: [5, 5],
+            fill: false,
+            pointRadius: 0
+          });
+        }
+
         chartInstances.price = new Chart(ctx, {
           type: "line",
-          data: {
-            labels: activeSeries.dates,
-            datasets: [{
-              label: isSingleMode ? `${activeTicker} ($)` : "Combined Total ($)",
-              data: activeSeries.prices,
-              borderColor: isSingleMode ? "#06b6d4" : "#6366f1",
-              backgroundColor: gradient,
-              borderWidth: 2,
-              fill: true,
-              pointRadius: 0,
-              pointHoverRadius: 4,
-              tension: 0.1
-            }]
-          },
+          data: { labels: activeSeries.dates, datasets },
           options: {
             responsive: true,
             maintainAspectRatio: false,
             interaction: { mode: "index", intersect: false },
             plugins: {
-              legend: { display: false },
+              legend: { display: datasets.length > 1, labels: { color: "#cbd5e1", font: { size: 11 } } },
               tooltip: {
                 backgroundColor: "#0f172a",
                 borderColor: "#334155",
                 borderWidth: 1,
-                callbacks: {
-                  label: (ctx) => `${ctx.dataset.label}: $${Number(ctx.parsed.y).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                }
+                callbacks: { label: c => `${c.dataset.label}: ${fmtUsd(c.parsed.y)}` }
               }
             },
             scales: {
               x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 8, font: { size: 11 } } },
-              y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { size: 11 }, callback: v => "$" + Number(v).toLocaleString() } }
+              y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { size: 11 }, callback: v => fmtUsd(v) } }
             }
           }
         });
@@ -1392,36 +1192,29 @@
         return { activeSeries, metrics, isSingleMode, activeTicker, selected };
       }
 
-      /** Renders the fixed-height scrollable right-side holdings table with single-stock click toggle. */
+      /** Renders the scrollable right-side holdings table. */
       function renderSideTable(overviewCtx) {
-        const selected = State.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
+        const selected = State.multiSelectedTickers.filter(t => Boolean(Store.assets[t]));
         const tbody = document.getElementById("sideHoldingsTbody");
-        const countEl = document.getElementById("sideTableCount");
-        const totalRetEl = document.getElementById("sideTotalReturnVal");
+        document.getElementById("sideTableCount").textContent = `${selected.length} active`;
         if (!tbody) return;
-
-        countEl.textContent = `${selected.length} active`;
         if (selected.length === 0) {
           tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-500">No holdings selected</td></tr>`;
-          totalRetEl.textContent = "—";
+          document.getElementById("sideTotalVal").textContent = "—";
           return;
         }
-
         const focused = overviewCtx && overviewCtx.isSingleMode ? overviewCtx.activeTicker : null;
         tbody.innerHTML = selected.map(t => {
-          const meta = SQLiteDB.assets[t];
+          const meta = Store.assets[t];
           const s = getSlicedSeries(t, State.timeframe);
-          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : null;
+          const m = s ? computeMetricsFromPrices(s.prices) : null;
           const isFocused = focused === t;
-          const pxTxt = meta.latest_price != null ? "$" + meta.latest_price.toFixed(2) : "—";
-          const retTxt = m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "No Data";
-          const retCls = m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500";
           return `
             <tr data-side-ticker="${t}" class="cursor-pointer transition ${isFocused ? "bg-cyan-500/15 hover:bg-cyan-500/20" : "hover:bg-slate-800/60"}">
               <td class="py-2.5 px-3 font-bold ${isFocused ? "text-cyan-300" : "text-white"}">${t}</td>
               <td class="py-2.5 px-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${meta.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300" : "bg-emerald-500/20 text-emerald-300"}">${meta.asset_type}</span></td>
-              <td class="py-2.5 px-2 text-right font-mono text-slate-200">${pxTxt}</td>
-              <td class="py-2.5 px-3 text-right font-semibold ${retCls}">${retTxt}</td>
+              <td class="py-2.5 px-2 text-right font-mono text-slate-200">${meta.latest_price != null ? fmtUsd(meta.latest_price) : "—"}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500"}">${m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "—"}</td>
             </tr>
           `;
         }).join("");
@@ -1436,18 +1229,126 @@
           });
         });
 
-        const comb = computeCombinedTotalSeries(selected, State.timeframe);
-        if (comb) {
-          const cm = computeMetricsFromPrices(comb.prices, []);
-          totalRetEl.textContent = `${cm.totalReturn >= 0 ? "+" : ""}${(cm.totalReturn * 100).toFixed(2)}%`;
-          totalRetEl.className = `font-bold ${cm.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+        const comb = computeCombinedActualSeries(selected, State.timeframe);
+        if (comb && comb.prices.length) {
+          document.getElementById("sideTotalLabel").textContent = comb.costBasis ? "TOTAL (My Portfolio)" : "TOTAL (1 Share Each)";
+          document.getElementById("sideTotalVal").textContent = fmtUsd(comb.prices[comb.prices.length - 1]);
+        } else {
+          document.getElementById("sideTotalVal").textContent = "—";
         }
       }
 
-      /**
-       * Returns the Monte Carlo projection horizon in trading days and a readable label
-       * matching the currently selected top timeframe.
-       */
+      /** Renders My Investments Over Time KPIs, chart, open positions, and trade ledger table. */
+      function renderInvestmentsSection() {
+        const inv = computeInvestmentsState(null);
+        document.getElementById("invMarketValue").textContent = fmtUsd(inv.totalMarketValue);
+        document.getElementById("invCostBasis").textContent = fmtUsd(inv.totalCostBasis);
+
+        const uPct = inv.totalCostBasis > 0 ? (inv.unrealizedPnl / inv.totalCostBasis) * 100 : 0;
+        const uEl = document.getElementById("invUnrealizedPnl");
+        uEl.textContent = `${inv.unrealizedPnl >= 0 ? "+" : ""}${fmtUsd(inv.unrealizedPnl)} (${uPct >= 0 ? "+" : ""}${uPct.toFixed(2)}%)`;
+        uEl.className = `text-xl font-bold font-mono mt-1 ${inv.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+
+        const rEl = document.getElementById("invRealizedPnl");
+        rEl.textContent = `${inv.realizedPnl >= 0 ? "+" : ""}${fmtUsd(inv.realizedPnl)}`;
+        rEl.className = `text-xl font-bold font-mono mt-1 ${inv.realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+
+        // Open Positions Table
+        const posTbody = document.getElementById("positionsTbody");
+        if (inv.openPositions.length === 0) {
+          posTbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">No open positions yet. Log a BUY above.</td></tr>`;
+        } else {
+          posTbody.innerHTML = inv.openPositions.map(p => `
+            <tr class="hover:bg-slate-800/40">
+              <td class="py-2 px-2 font-bold text-white">${p.ticker}</td>
+              <td class="py-2 px-2 text-right font-mono text-slate-200">${p.shares.toFixed(4).replace(/\.?0+$/, "")}</td>
+              <td class="py-2 px-2 text-right font-mono text-slate-300">${fmtUsd(p.avgCost)}</td>
+              <td class="py-2 px-2 text-right font-mono text-white font-semibold">${fmtUsd(p.marketValue)}</td>
+              <td class="py-2 px-2 text-right font-mono font-semibold ${p.pnl >= 0 ? "text-emerald-400" : "text-rose-400"}">${p.pnl >= 0 ? "+" : ""}${fmtUsd(p.pnl)} (${p.pnlPct.toFixed(1)}%)</td>
+            </tr>
+          `).join("");
+        }
+
+        // Investments Over Time Chart
+        destroyChart("invOverTime");
+        const hintEl = document.getElementById("invChartHint");
+        if (inv.dailyTimeline && inv.dailyTimeline.dates.length >= 2) {
+          hintEl.textContent = `${inv.dailyTimeline.dates.length} trading days tracked`;
+          const ctx = document.getElementById("investmentsOverTimeChart").getContext("2d");
+          const grad = ctx.createLinearGradient(0, 0, 0, 240);
+          grad.addColorStop(0, "rgba(16, 185, 129, 0.28)");
+          grad.addColorStop(1, "rgba(15, 23, 42, 0.0)");
+          chartInstances.invOverTime = new Chart(ctx, {
+            type: "line",
+            data: {
+              labels: inv.dailyTimeline.dates,
+              datasets: [
+                { label: "Market Value ($)", data: inv.dailyTimeline.values, borderColor: "#10b981", backgroundColor: grad, borderWidth: 2, fill: true, pointRadius: 0 },
+                { label: "Cost Basis ($)", data: inv.dailyTimeline.costBasis, borderColor: "#94a3b8", borderWidth: 1.5, borderDash: [5, 5], fill: false, pointRadius: 0 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: "index", intersect: false },
+              plugins: {
+                legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+                tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtUsd(c.parsed.y)}` } }
+              },
+              scales: {
+                x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } },
+                y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", callback: v => fmtUsd(v) } }
+              }
+            }
+          });
+        } else {
+          hintEl.textContent = "Log a BUY above to chart your investments over time";
+        }
+
+        // Transactions Ledger Table
+        const txTbody = document.getElementById("transactionsTbody");
+        if (Store.transactions.length === 0) {
+          txTbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-500">No trades logged yet.</td></tr>`;
+        } else {
+          txTbody.innerHTML = Store.transactions.map(tx => {
+            const totalAmt = tx.action === "SELL"
+              ? (tx.shares * tx.price_per_share) - (tx.fees || 0)
+              : (tx.shares * tx.price_per_share) + (tx.fees || 0);
+            const badgeCls = tx.action === "BUY" ? "bg-emerald-500/20 text-emerald-300" : (tx.action === "SELL" ? "bg-rose-500/20 text-rose-300" : "bg-cyan-500/20 text-cyan-300");
+            return `
+              <tr class="hover:bg-slate-800/40">
+                <td class="py-2 px-3 font-mono text-slate-300">${tx.trade_date}</td>
+                <td class="py-2 px-3 font-bold text-white">${tx.ticker}</td>
+                <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${tx.action}</span></td>
+                <td class="py-2 px-3 text-right font-mono text-slate-200">${Number(tx.shares).toFixed(4).replace(/\.?0+$/, "")}</td>
+                <td class="py-2 px-3 text-right font-mono text-slate-200">${fmtUsd(tx.price_per_share)}</td>
+                <td class="py-2 px-3 text-right font-mono text-slate-400">${fmtUsd(tx.fees || 0)}</td>
+                <td class="py-2 px-3 text-right font-mono font-semibold text-white">${fmtUsd(totalAmt)}</td>
+                <td class="py-2 px-3 text-slate-400">${tx.notes || "—"}</td>
+                <td class="py-2 px-3 text-center">
+                  <button data-del-tx="${tx.id}" type="button" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[11px] font-semibold cursor-pointer">Delete</button>
+                </td>
+              </tr>
+            `;
+          }).join("");
+
+          txTbody.querySelectorAll("button[data-del-tx]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+              const id = btn.getAttribute("data-del-tx");
+              try {
+                const r = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
+                if (r.ok) {
+                  const data = await r.json();
+                  Store.transactions = data.transactions || [];
+                  renderAll();
+                  showToast("Transaction deleted.", "info");
+                }
+              } catch (_) {}
+            });
+          });
+        }
+      }
+
       function getMonteCarloHorizon(tf, activeDatesLen) {
         if (tf === "1M") return { days: 21, label: "1M (21 Trading Days)" };
         if (tf === "3M") return { days: 63, label: "3M (63 Trading Days)" };
@@ -1459,10 +1360,7 @@
         return { days: 2520, label: "10Y (2,520 Trading Days)" };
       }
 
-      /**
-       * Renders Rolling Volatility, Periodic Returns, Return Distribution Bell Curve,
-       * Risk/Return Scatter, Drawdown, Dynamic-Horizon Monte Carlo, and Tail Risk Stats.
-       */
+      /** Renders Rolling Volatility, Periodic Returns, Distribution, Scatter, Drawdown, Dynamic Monte Carlo, Allocation & Tail Stats. */
       function renderAnalyticsCharts(overviewCtx) {
         if (!overviewCtx || !overviewCtx.activeSeries) {
           ["rollingVol", "periodic", "dist", "scatter", "drawdown", "mc", "alloc"].forEach(destroyChart);
@@ -1471,7 +1369,7 @@
         const { activeSeries, metrics, selected } = overviewCtx;
         const dr = metrics.dailyReturns;
 
-        // 0A. Rolling Annualized Volatility (30D vs 90D)
+        // Rolling Volatility
         destroyChart("rollingVol");
         const calcRollingVol = (win) => activeSeries.dates.map((_, idx) => {
           if (idx < win) return null;
@@ -1490,8 +1388,7 @@
             ]
           },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false,
             plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
             scales: {
               x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } },
@@ -1500,59 +1397,34 @@
           }
         });
 
-        // 0B. Adaptive Periodic Returns Bar Chart (Weekly / Monthly / Quarterly / Calendar Year)
+        // Adaptive Periodic Returns
         destroyChart("periodic");
         const nDays = activeSeries.dates.length;
         const periodMode = nDays <= 35 ? "weekly" : (nDays <= 320 ? "monthly" : (nDays <= 800 ? "quarterly" : "yearly"));
-        const getPeriodKey = (dateStr, idx) => {
-          if (periodMode === "weekly") return `W${Math.floor(idx / 5) + 1} (${dateStr.slice(5)})`.slice(0, 12);
-          if (periodMode === "monthly") return dateStr.slice(0, 7);
-          if (periodMode === "quarterly") {
-            const m = parseInt(dateStr.slice(5, 7), 10);
-            return `${dateStr.slice(0, 4)}-Q${Math.ceil(m / 3)}`;
-          }
-          return dateStr.slice(0, 4);
-        };
         const bucketMap = new Map();
         for (let i = 0; i < nDays; i++) {
-          const key = periodMode === "weekly" ? `W${Math.floor(i / 5) + 1}` : getPeriodKey(activeSeries.dates[i], i);
-          if (!bucketMap.has(key)) bucketMap.set(key, { first: activeSeries.prices[i], last: activeSeries.prices[i], startDate: activeSeries.dates[i] });
+          const d = activeSeries.dates[i];
+          const key = periodMode === "weekly" ? `W${Math.floor(i / 5) + 1}` : (periodMode === "monthly" ? d.slice(0, 7) : (periodMode === "quarterly" ? `${d.slice(0, 4)}-Q${Math.ceil(parseInt(d.slice(5, 7), 10) / 3)}` : d.slice(0, 4)));
+          if (!bucketMap.has(key)) bucketMap.set(key, { first: activeSeries.prices[i], last: activeSeries.prices[i], startDate: d });
           else bucketMap.get(key).last = activeSeries.prices[i];
         }
         const pLabels = [], pVals = [];
         let prevBucketClose = null;
         bucketMap.forEach((v, k) => {
           const basePx = prevBucketClose !== null ? prevBucketClose : v.first;
-          const retPct = basePx > 0 ? ((v.last / basePx) - 1) * 100 : 0;
           pLabels.push(periodMode === "weekly" ? `${k} (${v.startDate.slice(5)})` : k);
-          pVals.push(Number(retPct.toFixed(2)));
+          pVals.push(Number((basePx > 0 ? ((v.last / basePx) - 1) * 100 : 0).toFixed(2)));
           prevBucketClose = v.last;
         });
         const winCount = pVals.filter(v => v >= 0).length;
-        const modeTitleMap = {
-          weekly: "Weekly Returns (%)",
-          monthly: "Monthly Returns (%)",
-          quarterly: "Quarterly Returns (%)",
-          yearly: "Calendar Year Returns (%)"
-        };
+        const modeTitleMap = { weekly: "Weekly Returns (%)", monthly: "Monthly Returns (%)", quarterly: "Quarterly Returns (%)", yearly: "Calendar Year Returns (%)" };
         document.getElementById("periodicReturnsTitle").textContent = modeTitleMap[periodMode];
-        const winPct = pVals.length ? Math.round((winCount / pVals.length) * 100) : 0;
-        document.getElementById("periodicWinRateBadge").textContent = `Win Rate: ${winCount}/${pVals.length} (${winPct}%)`;
-
+        document.getElementById("periodicWinRateBadge").textContent = `Win Rate: ${winCount}/${pVals.length} (${pVals.length ? Math.round((winCount / pVals.length) * 100) : 0}%)`;
         chartInstances.periodic = new Chart(document.getElementById("periodicReturnsChart").getContext("2d"), {
           type: "bar",
-          data: {
-            labels: pLabels,
-            datasets: [{
-              label: "Return (%)",
-              data: pVals,
-              backgroundColor: pVals.map(v => v >= 0 ? "rgba(16, 185, 129, 0.7)" : "rgba(244, 63, 94, 0.7)"),
-              borderRadius: 4
-            }]
-          },
+          data: { labels: pLabels, datasets: [{ label: "Return (%)", data: pVals, backgroundColor: pVals.map(v => v >= 0 ? "rgba(16, 185, 129, 0.7)" : "rgba(244, 63, 94, 0.7)"), borderRadius: 4 }] },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
               x: { grid: { display: false }, ticks: { color: "#94a3b8", maxTicksLimit: 10, font: { size: 10 } } },
@@ -1561,122 +1433,81 @@
           }
         });
 
-        // 1. Return Distribution Histogram + Bell Curve + Tail Risk Stats
+        // Return Distribution Bell Curve
         destroyChart("dist");
         const drPct = dr.map(r => r * 100);
         const minR = -5, maxR = 5, bins = 25, step = (maxR - minR) / bins;
         const counts = new Array(bins).fill(0), labels = [];
         for (let b = 0; b < bins; b++) labels.push((minR + (b + 0.5) * step).toFixed(2) + "%");
-        drPct.forEach(v => {
-          const idx = Math.min(bins - 1, Math.max(0, Math.floor((v - minR) / step)));
-          counts[idx]++;
-        });
+        drPct.forEach(v => counts[Math.min(bins - 1, Math.max(0, Math.floor((v - minR) / step)))]++);
         const mean = drPct.reduce((a, b) => a + b, 0) / Math.max(1, drPct.length);
         const std = Math.sqrt(drPct.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, drPct.length - 1)) || 0.5;
         const skew = drPct.reduce((a, b) => a + Math.pow((b - mean) / std, 3), 0) / Math.max(1, drPct.length);
         const sortedDr = [...drPct].sort((a, b) => a - b);
         const varIdx = Math.max(0, Math.floor(sortedDr.length * 0.05));
         const var95 = sortedDr[varIdx] || 0;
-        const cvarSlice = sortedDr.slice(0, Math.max(1, varIdx + 1));
-        const cvar95 = cvarSlice.reduce((a, b) => a + b, 0) / cvarSlice.length;
-
+        const cvar95 = sortedDr.slice(0, Math.max(1, varIdx + 1)).reduce((a, b) => a + b, 0) / Math.max(1, varIdx + 1);
         document.getElementById("distVarBadge").textContent = `VaR 95%: ${var95.toFixed(2)}%`;
         document.getElementById("distSkewBadge").textContent = `Skew: ${skew.toFixed(2)}`;
 
         const normalCurve = labels.map((_, b) => {
           const x = minR + (b + 0.5) * step;
-          const pdf = (1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / std, 2));
-          return Number((pdf * drPct.length * step).toFixed(1));
+          return Number(((1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * Math.pow((x - mean) / std, 2)) * drPct.length * step).toFixed(1));
         });
-
         chartInstances.dist = new Chart(document.getElementById("returnDistChart").getContext("2d"), {
           type: "bar",
-          data: {
-            labels,
-            datasets: [
-              { label: "Days", data: counts, backgroundColor: "rgba(99, 102, 241, 0.55)", borderRadius: 4, order: 2 },
-              { label: "Normal Bell Curve", data: normalCurve, type: "line", borderColor: "#06b6d4", borderWidth: 2, pointRadius: 0, tension: 0.35, order: 1 }
-            ]
-          },
+          data: { labels, datasets: [{ label: "Days", data: counts, backgroundColor: "rgba(99, 102, 241, 0.55)", borderRadius: 4, order: 2 }, { label: "Normal Bell Curve", data: normalCurve, type: "line", borderColor: "#06b6d4", borderWidth: 2, pointRadius: 0, tension: 0.35, order: 1 }] },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false,
             plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
-            scales: {
-              x: { grid: { display: false }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } },
-              y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { size: 10 } } }
-            }
+            scales: { x: { grid: { display: false }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } }, y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", font: { size: 10 } } } }
           }
         });
 
-        // 2. Risk vs Return Scatter
+        // Risk vs Return Scatter
         destroyChart("scatter");
-        const scatterPts = selected.map((t, idx) => {
-          const s = getSlicedSeries(t, State.timeframe);
-          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : { vol: 0, cagr: 0 };
-          return {
-            label: t,
-            data: [{ x: Number((m.vol * 100).toFixed(2)), y: Number((m.cagr * 100).toFixed(2)) }],
-            backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length],
-            pointRadius: 7,
-            pointHoverRadius: 9
-          };
-        });
         chartInstances.scatter = new Chart(document.getElementById("riskReturnChart").getContext("2d"), {
           type: "scatter",
-          data: { datasets: scatterPts },
+          data: {
+            datasets: selected.map((t, idx) => {
+              const s = getSlicedSeries(t, State.timeframe);
+              const m = s ? computeMetricsFromPrices(s.prices) : { vol: 0, cagr: 0 };
+              return { label: t, data: [{ x: Number((m.vol * 100).toFixed(2)), y: Number((m.cagr * 100).toFixed(2)) }], backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length], pointRadius: 7, pointHoverRadius: 9 };
+            })
+          },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
-              tooltip: { callbacks: { label: c => `${c.dataset.label}: Vol ${c.parsed.x}%, CAGR ${c.parsed.y}%` } }
-            },
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
             scales: {
               x: { title: { display: true, text: "Annualized Volatility (%)", color: "#94a3b8", font: { size: 11 } }, grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8" } },
-              y: { title: { display: true, text: "Annualized Return / CAGR (%)", color: "#94a3b8", font: { size: 11 } }, grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8" } }
+              y: { title: { display: true, text: "CAGR (%)", color: "#94a3b8", font: { size: 11 } }, grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8" } }
             }
           }
         });
 
-        // 3. Drawdown Underwater Chart
+        // Drawdown Underwater
         destroyChart("drawdown");
         const calmar = Math.abs(metrics.maxDd) > 0.0001 ? metrics.cagr / Math.abs(metrics.maxDd) : 0;
         document.getElementById("calmarBadge").textContent = `Calmar: ${calmar.toFixed(2)}`;
         chartInstances.drawdown = new Chart(document.getElementById("drawdownChart").getContext("2d"), {
           type: "line",
-          data: {
-            labels: activeSeries.dates,
-            datasets: [{
-              label: "Drawdown (%)",
-              data: metrics.drawdowns,
-              borderColor: "#f43f5e",
-              backgroundColor: "rgba(244, 63, 94, 0.22)",
-              borderWidth: 1.8,
-              fill: true,
-              pointRadius: 0
-            }]
-          },
+          data: { labels: activeSeries.dates, datasets: [{ label: "Drawdown (%)", data: metrics.drawdowns, borderColor: "#f43f5e", backgroundColor: "rgba(244, 63, 94, 0.22)", borderWidth: 1.8, fill: true, pointRadius: 0 }] },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: {
-              x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } },
-              y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", callback: v => v + "%" } }
-            }
+            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+            scales: { x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } }, y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", callback: v => v + "%" } } }
           }
         });
 
-        // 4. Dynamic-Horizon Monte Carlo Projection (reflects selected timeframe & user sim count)
+        // Dynamic-Horizon Monte Carlo starting from ACTUAL current value/price (NOT $10,000)
         destroyChart("mc");
+        const startVal = activeSeries.prices[activeSeries.prices.length - 1] || 100;
         const horizon = getMonteCarloHorizon(State.timeframe, activeSeries.dates.length);
         const simCount = Math.min(5000, Math.max(10, parseInt(State.mcSimCount, 10) || 250));
         const mcInput = document.getElementById("mcSimCountInput");
         if (mcInput && document.activeElement !== mcInput) mcInput.value = String(simCount);
 
-        document.getElementById("monteCarloTitle").textContent = `Monte Carlo Projection — ${horizon.label} ($10,000 Base)`;
-        document.getElementById("monteCarloSubtitle").textContent = `${simCount.toLocaleString()} simulated GBM paths showing P10, P50 (Median), and P90 outcomes`;
+        document.getElementById("monteCarloTitle").textContent = `Monte Carlo — ${horizon.label} (Start: ${fmtUsd(startVal)})`;
+        document.getElementById("monteCarloSubtitle").textContent = `${simCount.toLocaleString()} simulated GBM paths from actual current value`;
 
         const rng = mulberry32(hashString((overviewCtx.activeTicker || selected.join(",")) + "_mc_" + horizon.days + "_" + simCount));
         const mu = metrics.cagr, sigma = Math.max(0.05, metrics.vol), dt = 1 / 252, days = horizon.days;
@@ -1687,28 +1518,24 @@
 
         const sampledCols = sampleIndices.map(() => []);
         for (let p = 0; p < simCount; p++) {
-          let val = 10000;
-          let nextIdxPos = 0;
+          let val = startVal, nextIdxPos = 0;
           if (sampleIndices[0] === 0) { sampledCols[0].push(val); nextIdxPos = 1; }
           for (let d = 1; d <= days; d++) {
             val *= Math.exp((mu - 0.5 * sigma * sigma) * dt + sigma * Math.sqrt(dt) * boxMuller(rng));
-            if (nextIdxPos < sampleIndices.length && d === sampleIndices[nextIdxPos]) {
-              sampledCols[nextIdxPos].push(val);
-              nextIdxPos++;
-            }
+            if (nextIdxPos < sampleIndices.length && d === sampleIndices[nextIdxPos]) { sampledCols[nextIdxPos].push(val); nextIdxPos++; }
           }
         }
         const p10 = [], p50 = [], p90 = [], mcLabels = [];
         sampleIndices.forEach((d, pos) => {
           mcLabels.push(`Day ${d}`);
           const col = sampledCols[pos].sort((a, b) => a - b);
-          p10.push(Math.round(col[Math.floor(col.length * 0.10)]));
-          p50.push(Math.round(col[Math.floor(col.length * 0.50)]));
-          p90.push(Math.round(col[Math.floor(col.length * 0.90)]));
+          p10.push(Number(col[Math.floor(col.length * 0.10)].toFixed(2)));
+          p50.push(Number(col[Math.floor(col.length * 0.50)].toFixed(2)));
+          p90.push(Number(col[Math.floor(col.length * 0.90)].toFixed(2)));
         });
-        document.getElementById("mcP10Val").textContent = "$" + (p10[p10.length - 1] || 10000).toLocaleString();
-        document.getElementById("mcP50Val").textContent = "$" + (p50[p50.length - 1] || 10000).toLocaleString();
-        document.getElementById("mcP90Val").textContent = "$" + (p90[p90.length - 1] || 10000).toLocaleString();
+        document.getElementById("mcP10Val").textContent = fmtUsd(p10[p10.length - 1]);
+        document.getElementById("mcP50Val").textContent = fmtUsd(p50[p50.length - 1]);
+        document.getElementById("mcP90Val").textContent = fmtUsd(p90[p90.length - 1]);
 
         chartInstances.mc = new Chart(document.getElementById("monteCarloChart").getContext("2d"), {
           type: "line",
@@ -1721,70 +1548,39 @@
             ]
           },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false,
             plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } },
-            scales: {
-              x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } },
-              y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", callback: v => "$" + Number(v).toLocaleString() } }
-            }
+            scales: { x: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", maxTicksLimit: 7, font: { size: 10 } } }, y: { grid: { color: "rgba(51,65,85,0.25)" }, ticks: { color: "#94a3b8", callback: v => fmtUsd(v) } } }
           }
         });
 
-        // 5. Asset Allocation Donut + Tail Risk Stats
+        // Allocation & Tail Stats
         destroyChart("alloc");
-        const etfCount = selected.filter(t => SQLiteDB.assets[t].asset_type === "ETF").length;
-        const stkCount = selected.length - etfCount;
+        const etfCount = selected.filter(t => Store.assets[t].asset_type === "ETF").length;
         chartInstances.alloc = new Chart(document.getElementById("allocationChart").getContext("2d"), {
           type: "doughnut",
-          data: {
-            labels: ["ETFs", "Stocks"],
-            datasets: [{
-              data: [etfCount, stkCount],
-              backgroundColor: ["#6366f1", "#10b981"],
-              borderColor: "#0f172a",
-              borderWidth: 3
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: "65%",
-            plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", font: { size: 11 } } } }
-          }
+          data: { labels: ["ETFs", "Stocks"], datasets: [{ data: [etfCount, selected.length - etfCount], backgroundColor: ["#6366f1", "#10b981"], borderColor: "#0f172a", borderWidth: 3 }] },
+          options: { responsive: true, maintainAspectRatio: false, cutout: "65%", plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1", font: { size: 11 } } } } }
         });
 
-        const downsideSq = dr.filter(r => r < 0).reduce((a, b) => a + b * b, 0) / Math.max(1, dr.length);
-        const downsideVol = Math.sqrt(downsideSq) * Math.sqrt(252);
+        const downsideVol = Math.sqrt(dr.filter(r => r < 0).reduce((a, b) => a + b * b, 0) / Math.max(1, dr.length)) * Math.sqrt(252);
         const sortino = downsideVol > 0.0001 ? (metrics.cagr - 0.04) / downsideVol : 0;
-        const bestDay = Math.max(...drPct, 0);
-        const worstDay = Math.min(...drPct, 0);
-        const posPct = drPct.length ? (drPct.filter(v => v > 0).length / drPct.length) * 100 : 0;
-
         document.getElementById("statSortino").textContent = sortino.toFixed(2);
         document.getElementById("statCalmar").textContent = calmar.toFixed(2);
         document.getElementById("statVar95").textContent = var95.toFixed(2) + "%";
         document.getElementById("statCvar95").textContent = cvar95.toFixed(2) + "%";
-        document.getElementById("statBestWorst").textContent = `+${bestDay.toFixed(2)}% / ${worstDay.toFixed(2)}%`;
-        document.getElementById("statPosDays").textContent = posPct.toFixed(1) + "%";
+        document.getElementById("statBestWorst").textContent = `+${Math.max(...drPct, 0).toFixed(2)}% / ${Math.min(...drPct, 0).toFixed(2)}%`;
+        document.getElementById("statPosDays").textContent = (drPct.length ? (drPct.filter(v => v > 0).length / drPct.length) * 100 : 0).toFixed(1) + "%";
       }
 
-      /** Renders Pearson correlation matrix for selected holdings when 2+ are selected. */
       function renderCorrelationMatrix() {
-        const selected = State.multiSelectedTickers.filter(t => Boolean(SQLiteDB.assets[t]));
+        const selected = State.multiSelectedTickers.filter(t => Store.daily_prices[t] && Store.daily_prices[t].returns.length > 2);
         const sec = document.getElementById("correlationSection");
         const container = document.getElementById("correlationMatrixContainer");
-        if (selected.length < 2) {
-          sec.classList.add("hidden");
-          return;
-        }
+        if (selected.length < 2) { sec.classList.add("hidden"); return; }
         sec.classList.remove("hidden");
         const seriesMap = {};
-        selected.forEach(t => {
-          const s = getSlicedSeries(t, State.timeframe);
-          if (s) seriesMap[t] = s.returns;
-        });
-
+        selected.forEach(t => { const s = getSlicedSeries(t, State.timeframe); if (s) seriesMap[t] = s.returns; });
         const corr = (a, b) => {
           if (!a || !b) return 0;
           const n = Math.min(a.length, b.length);
@@ -1792,16 +1588,10 @@
           for (let i = 0; i < n; i++) { sa += a[a.length - n + i]; sb += b[b.length - n + i]; }
           const ma = sa / n, mb = sb / n;
           let num = 0, da = 0, db = 0;
-          for (let i = 0; i < n; i++) {
-            const xa = a[a.length - n + i] - ma, xb = b[b.length - n + i] - mb;
-            num += xa * xb; da += xa * xa; db += xb * xb;
-          }
+          for (let i = 0; i < n; i++) { const xa = a[a.length - n + i] - ma, xb = b[b.length - n + i] - mb; num += xa * xb; da += xa * xa; db += xb * xb; }
           return (da > 0 && db > 0) ? num / Math.sqrt(da * db) : 0;
         };
-
-        let html = `<table class="w-full text-xs border-collapse"><thead><tr><th class="p-2 text-left text-slate-400"></th>`;
-        selected.forEach(t => { html += `<th class="p-2 text-center font-bold text-slate-200">${t}</th>`; });
-        html += `</tr></thead><tbody>`;
+        let html = `<table class="w-full text-xs border-collapse"><thead><tr><th class="p-2"></th>${selected.map(t => `<th class="p-2 text-center font-bold text-slate-200">${t}</th>`).join("")}</tr></thead><tbody>`;
         selected.forEach(t1 => {
           html += `<tr><td class="p-2 font-bold text-slate-200">${t1}</td>`;
           selected.forEach(t2 => {
@@ -1811,37 +1601,26 @@
           });
           html += `</tr>`;
         });
-        html += `</tbody></table>`;
-        container.innerHTML = html;
+        container.innerHTML = html + `</tbody></table>`;
       }
 
-      /** Renders the full watchlist & SQLite management table at the bottom. */
       function renderFullHoldingsTable() {
         const tbody = document.getElementById("fullHoldingsTbody");
         if (!tbody) return;
-        const all = Object.values(SQLiteDB.assets);
-        tbody.innerHTML = all.map(a => {
+        tbody.innerHTML = Object.values(Store.assets).map(a => {
           const s = getSlicedSeries(a.ticker, State.timeframe);
-          const m = s ? computeMetricsFromPrices(s.prices, s.returns) : null;
-          const pxTxt = a.latest_price != null ? "$" + a.latest_price.toFixed(2) : "—";
-          const retTxt = m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "—";
-          const retCls = m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500";
-          const volTxt = m ? `${(m.vol * 100).toFixed(2)}%` : "—";
-          const syncTxt = a.last_sync_date ? `${a.data_source} (${a.last_sync_date})` : (a.data_source || "Unavailable");
+          const m = s ? computeMetricsFromPrices(s.prices) : null;
           return `
             <tr class="hover:bg-slate-800/40 transition">
               <td class="py-2.5 px-3 font-bold text-white">${a.ticker}</td>
               <td class="py-2.5 px-3 text-slate-300">${a.name}</td>
               <td class="py-2.5 px-3">
-                <button data-toggle-type="${a.ticker}" type="button" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${
-                  a.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                }">${a.asset_type}</button>
+                <button data-toggle-type="${a.ticker}" type="button" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${a.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}">${a.asset_type}</button>
               </td>
-              <td class="py-2.5 px-3 text-right font-mono text-slate-200">${pxTxt}</td>
-              <td class="py-2.5 px-3 text-right font-semibold ${retCls}">${retTxt}</td>
-              <td class="py-2.5 px-3 text-right text-amber-300">${volTxt}</td>
-              <td class="py-2.5 px-3 text-right text-slate-400">${(a.expense_ratio || 0).toFixed(2)}% / ${(a.dividend_yield || 0).toFixed(2)}%</td>
-              <td class="py-2.5 px-3 text-right text-[11px] ${a.last_sync_date ? "text-emerald-300" : "text-rose-300"}">${syncTxt}</td>
+              <td class="py-2.5 px-3 text-right font-mono text-slate-200">${a.latest_price != null ? fmtUsd(a.latest_price) : "—"}</td>
+              <td class="py-2.5 px-3 text-right font-semibold ${m ? (m.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400") : "text-slate-500"}">${m ? `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(2)}%` : "—"}</td>
+              <td class="py-2.5 px-3 text-right text-amber-300">${m ? `${(m.vol * 100).toFixed(2)}%` : "—"}</td>
+              <td class="py-2.5 px-3 text-right text-[11px] text-emerald-300">${a.last_sync_date || "—"}</td>
               <td class="py-2.5 px-3 text-center">
                 <button data-delete-ticker="${a.ticker}" type="button" class="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold cursor-pointer">Remove</button>
               </td>
@@ -1850,207 +1629,177 @@
         }).join("");
 
         tbody.querySelectorAll("button[data-toggle-type]").forEach(btn => {
-          btn.addEventListener("click", () => {
-            SQLiteDB.toggleAssetType(btn.getAttribute("data-toggle-type"));
+          btn.addEventListener("click", async () => {
+            const t = btn.getAttribute("data-toggle-type");
+            const a = Store.assets[t];
+            if (!a) return;
+            a.asset_type = a.asset_type === "ETF" ? "Stock" : "ETF";
+            await fetch("/api/assets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticker: a.ticker, name: a.name, asset_type: a.asset_type, sync_all: false }) }).catch(() => {});
             renderAll();
           });
         });
+
         tbody.querySelectorAll("button[data-delete-ticker]").forEach(btn => {
-          btn.addEventListener("click", () => {
+          btn.addEventListener("click", async () => {
             const t = btn.getAttribute("data-delete-ticker");
-            SQLiteDB.deleteAsset(t);
+            await fetch(`/api/assets/${encodeURIComponent(t)}`, { method: "DELETE" }).catch(() => {});
+            delete Store.assets[t];
+            delete Store.daily_prices[t];
+            State.multiSelectedTickers = State.multiSelectedTickers.filter(x => x !== t);
+            if (State.focusedSingleTicker === t) State.focusedSingleTicker = null;
             saveUiState();
             renderAll();
-            showToast(`Removed ${t} from watchlist & holding.txt.`, "info");
+            showToast(`Removed ${t} from SQLite & holding.txt.`, "info");
           });
         });
       }
 
-      /** Re-renders every UI section from current SQLiteDB and State. */
       function renderAll() {
         renderFilterControls();
         const ctx = renderOverviewAndKpis();
         renderSideTable(ctx);
+        renderInvestmentsSection();
         renderAnalyticsCharts(ctx);
         renderCorrelationMatrix();
         renderFullHoldingsTable();
       }
 
-      /** Wires up search autocomplete, Enter-to-add, filter buttons, modals, and sync triggers. */
       function bindEventListeners() {
+        document.getElementById("txDate").value = TODAY_STR;
+
         const searchInput = document.getElementById("tickerSearchInput");
         const dropdown = document.getElementById("searchAutocomplete");
-
-        const submitSearch = (rawVal) => {
-          const val = (rawVal || searchInput.value || "").trim();
-          if (!val) return;
-          const meta = SQLiteDB.addAssetAndSyncAll(val);
+        const submitSearch = (val) => {
+          const v = (val || searchInput.value || "").trim();
+          if (!v) return;
           searchInput.value = "";
           dropdown.classList.add("hidden");
-          showToast(`Added ${meta.ticker} & pulling updated data for all holdings...`, "info");
+          addAssetAndSyncAll(v);
         };
 
         searchInput.addEventListener("input", () => {
           const q = searchInput.value.trim().toUpperCase();
           if (!q) { dropdown.classList.add("hidden"); return; }
-          const matches = Object.values(CATALOG).filter(c => c.ticker.includes(q) || c.name.toUpperCase().includes(q)).slice(0, 7);
-          let html = matches.map(m => `
-            <button data-pick="${m.ticker}" type="button" class="w-full text-left px-4 py-2.5 hover:bg-slate-800 flex items-center justify-between gap-2 border-b border-slate-800/60 cursor-pointer">
-              <div>
-                <span class="font-bold text-white text-xs">${m.ticker}</span>
-                <span class="text-xs text-slate-400 ml-2">${m.name}</span>
-              </div>
+          const matches = Object.values(CATALOG).filter(c => c.ticker.includes(q) || c.name.toUpperCase().includes(q)).slice(0, 6);
+          dropdown.innerHTML = matches.map(m => `
+            <button data-pick="${m.ticker}" type="button" class="w-full text-left px-4 py-2.5 hover:bg-slate-800 flex items-center justify-between border-b border-slate-800/60 cursor-pointer">
+              <div><span class="font-bold text-white text-xs">${m.ticker}</span><span class="text-xs text-slate-400 ml-2">${m.name}</span></div>
               <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${m.asset_type === "ETF" ? "bg-indigo-500/20 text-indigo-300" : "bg-emerald-500/20 text-emerald-300"}">${m.asset_type}</span>
             </button>
-          `).join("");
-          html += `
-            <button data-pick="${q}" type="button" class="w-full text-left px-4 py-2.5 bg-indigo-600/15 hover:bg-indigo-600/25 text-xs font-semibold text-indigo-300 cursor-pointer">
-              + Add &amp; Sync "${q}" (and update all existing holdings)
-            </button>
-          `;
-          dropdown.innerHTML = html;
+          `).join("") + `<button data-pick="${q}" type="button" class="w-full text-left px-4 py-2.5 bg-indigo-600/15 hover:bg-indigo-600/25 text-xs font-semibold text-indigo-300 cursor-pointer">+ Add &amp; Sync "${q}"</button>`;
           dropdown.classList.remove("hidden");
-          dropdown.querySelectorAll("button[data-pick]").forEach(b => {
-            b.addEventListener("click", () => submitSearch(b.getAttribute("data-pick")));
-          });
+          dropdown.querySelectorAll("button[data-pick]").forEach(b => b.addEventListener("click", () => submitSearch(b.getAttribute("data-pick"))));
+        });
+        searchInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitSearch(); } else if (e.key === "Escape") dropdown.classList.add("hidden"); });
+        document.addEventListener("click", e => { if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) dropdown.classList.add("hidden"); });
+
+        // Auto-fill latest price when typing a known ticker in the Trade Form
+        document.getElementById("txTicker").addEventListener("blur", () => {
+          const t = document.getElementById("txTicker").value.trim().toUpperCase();
+          const pxInput = document.getElementById("txPrice");
+          if (t && Store.assets[t] && Store.assets[t].latest_price != null && !pxInput.value) {
+            pxInput.value = Store.assets[t].latest_price.toFixed(2);
+          }
         });
 
-        searchInput.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") { e.preventDefault(); submitSearch(); }
-          else if (e.key === "Escape") { dropdown.classList.add("hidden"); }
+        // Submit Trade Log Form
+        document.getElementById("tradeLogForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const payload = {
+            trade_date: document.getElementById("txDate").value,
+            ticker: document.getElementById("txTicker").value.trim().toUpperCase(),
+            action: document.getElementById("txAction").value,
+            shares: parseFloat(document.getElementById("txShares").value),
+            price_per_share: parseFloat(document.getElementById("txPrice").value),
+            fees: parseFloat(document.getElementById("txFees").value) || 0,
+            notes: document.getElementById("txNotes").value.trim()
+          };
+          setSyncingUi(true);
+          try {
+            const resp = await fetch("/api/transactions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            if (!resp.ok) throw new Error("Invalid trade");
+            const data = await resp.json();
+            applyServerPayload(data);
+            if (!State.multiSelectedTickers.includes(payload.ticker)) State.multiSelectedTickers.push(payload.ticker);
+            saveUiState();
+            renderAll();
+            document.getElementById("txShares").value = "";
+            document.getElementById("txPrice").value = "";
+            document.getElementById("txNotes").value = "";
+            showToast(`Logged ${payload.action} ${payload.shares} ${payload.ticker} @ ${fmtUsd(payload.price_per_share)}.`, "success");
+          } catch (err) {
+            showToast("Could not save trade. Make sure python app.py is running.", "error");
+          } finally {
+            setSyncingUi(false);
+          }
         });
 
-        document.addEventListener("click", (e) => {
-          if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) dropdown.classList.add("hidden");
+        // Export transactions.csv
+        document.getElementById("exportTxCsvBtn").addEventListener("click", () => {
+          const rows = [["trade_date", "ticker", "action", "shares", "price_per_share", "fees", "notes"]];
+          Store.transactions.forEach(tx => rows.push([tx.trade_date, tx.ticker, tx.action, tx.shares, tx.price_per_share, tx.fees || 0, (tx.notes || "").replace(/,/g, " ")]));
+          const blob = new Blob([rows.map(r => r.join(",")).join("\n") + "\n"], { type: "text/csv" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = "transactions.csv"; a.click();
+          URL.revokeObjectURL(url);
         });
 
-        document.getElementById("syncAllBtn").addEventListener("click", () => SQLiteDB.forceUpdateAll(false));
-        const retryBtn = document.getElementById("retryLiveSyncBtn");
-        if (retryBtn) retryBtn.addEventListener("click", () => SQLiteDB.forceUpdateAll(false));
+        document.getElementById("syncAllBtn").addEventListener("click", syncAllHoldings);
+        document.getElementById("retryLiveSyncBtn").addEventListener("click", syncAllHoldings);
 
         document.getElementById("toggleSelectAllBtn").addEventListener("click", () => {
-          const allTickers = Object.keys(SQLiteDB.assets);
-          if (State.multiSelectedTickers.length === allTickers.length) {
-            State.multiSelectedTickers = [];
-            State.focusedSingleTicker = null;
-          } else {
-            State.multiSelectedTickers = [...allTickers];
-          }
-          saveUiState();
-          renderAll();
+          const allTickers = Object.keys(Store.assets);
+          if (State.multiSelectedTickers.length === allTickers.length) { State.multiSelectedTickers = []; State.focusedSingleTicker = null; }
+          else State.multiSelectedTickers = [...allTickers];
+          saveUiState(); renderAll();
         });
+        document.getElementById("bannerSelectAllBtn").addEventListener("click", () => { State.multiSelectedTickers = Object.keys(Store.assets); saveUiState(); renderAll(); });
+        document.getElementById("filterEtfsBtn").addEventListener("click", () => { State.multiSelectedTickers = Object.values(Store.assets).filter(a => a.asset_type === "ETF").map(a => a.ticker); State.focusedSingleTicker = null; saveUiState(); renderAll(); });
+        document.getElementById("filterStocksBtn").addEventListener("click", () => { State.multiSelectedTickers = Object.values(Store.assets).filter(a => a.asset_type === "Stock").map(a => a.ticker); State.focusedSingleTicker = null; saveUiState(); renderAll(); });
 
-        document.getElementById("bannerSelectAllBtn").addEventListener("click", () => {
-          State.multiSelectedTickers = Object.keys(SQLiteDB.assets);
-          saveUiState();
-          renderAll();
-        });
-
-        document.getElementById("filterEtfsBtn").addEventListener("click", () => {
-          State.multiSelectedTickers = Object.values(SQLiteDB.assets).filter(a => a.asset_type === "ETF").map(a => a.ticker);
-          State.focusedSingleTicker = null;
-          saveUiState();
-          renderAll();
-        });
-
-        document.getElementById("filterStocksBtn").addEventListener("click", () => {
-          State.multiSelectedTickers = Object.values(SQLiteDB.assets).filter(a => a.asset_type === "Stock").map(a => a.ticker);
-          State.focusedSingleTicker = null;
-          saveUiState();
-          renderAll();
-        });
-
-        document.querySelectorAll(".tf-btn").forEach(btn => {
-          btn.addEventListener("click", () => {
-            State.timeframe = btn.getAttribute("data-tf");
-            saveUiState();
-            renderAll();
-          });
-        });
-
-        const clearSingleFocus = () => {
-          State.focusedSingleTicker = null;
-          saveUiState();
-          renderAll();
-        };
+        document.querySelectorAll(".tf-btn").forEach(btn => btn.addEventListener("click", () => { State.timeframe = btn.getAttribute("data-tf"); saveUiState(); renderAll(); }));
+        const clearSingleFocus = () => { State.focusedSingleTicker = null; saveUiState(); renderAll(); };
         document.getElementById("backToTotalBtn").addEventListener("click", clearSingleFocus);
         document.getElementById("sideTotalRowBtn").addEventListener("click", clearSingleFocus);
-        document.getElementById("restoreDefaultsBtn").addEventListener("click", () => SQLiteDB.restoreDefaults());
 
-        const mcSimInput = document.getElementById("mcSimCountInput");
-        if (mcSimInput) {
-          mcSimInput.addEventListener("change", () => {
-            const val = Math.min(5000, Math.max(10, parseInt(mcSimInput.value, 10) || 250));
-            State.mcSimCount = val;
-            mcSimInput.value = String(val);
-            saveUiState();
-            renderAll();
-          });
-        }
+        document.getElementById("mcSimCountInput").addEventListener("change", (e) => {
+          const val = Math.min(5000, Math.max(10, parseInt(e.target.value, 10) || 250));
+          State.mcSimCount = val; e.target.value = String(val); saveUiState(); renderAll();
+        });
 
         // holding.txt modal
-        const hModal = document.getElementById("holdingTxtModal");
-        const hTa = document.getElementById("holdingTxtTextarea");
-        document.getElementById("openHoldingTxtBtn").addEventListener("click", () => {
-          hTa.value = HoldingTxtStore.formatFromAssets(SQLiteDB.assets);
+        const hModal = document.getElementById("holdingTxtModal"), hTa = document.getElementById("holdingTxtTextarea");
+        document.getElementById("openHoldingTxtBtn").addEventListener("click", async () => {
+          try { const r = await fetch("/api/holding_txt"); const d = await r.json(); hTa.value = d.content || ""; } catch (_) {}
           hModal.classList.remove("hidden");
         });
         document.getElementById("closeHoldingTxtModalBtn").addEventListener("click", () => hModal.classList.add("hidden"));
-        document.getElementById("downloadHoldingTxtBtn").addEventListener("click", () => {
-          const blob = new Blob([HoldingTxtStore.formatFromAssets(SQLiteDB.assets)], { type: "text/plain" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url; a.download = "holding.txt"; a.click();
-          URL.revokeObjectURL(url);
-        });
-        document.getElementById("importHoldingTxtInput").addEventListener("change", (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => { hTa.value = String(reader.result || ""); };
-          reader.readAsText(file);
-        });
-        document.getElementById("saveHoldingTxtModalBtn").addEventListener("click", () => {
-          const items = HoldingTxtStore.parseText(hTa.value);
-          SQLiteDB.assets = {};
-          SQLiteDB.daily_prices = {};
-          State.multiSelectedTickers = [];
-          items.forEach(item => {
-            const m = SQLiteDB.addAssetOnly(item.ticker, item.asset_type, item.name);
-            State.multiSelectedTickers.push(m.ticker);
-          });
-          SQLiteDB.persist();
-          saveUiState();
-          renderAll();
+        document.getElementById("saveHoldingTxtModalBtn").addEventListener("click", async () => {
           hModal.classList.add("hidden");
-          SQLiteDB.forceUpdateAll(false);
+          setSyncingUi(true);
+          try {
+            await fetch("/api/holding_txt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: hTa.value, sync: true }) });
+            await bootstrapFromLocalServer();
+            showToast("Saved holding.txt and synced all holdings.", "success");
+          } catch (_) { setSyncingUi(false); }
         });
 
         // SQLite inspector modal
-        const sModal = document.getElementById("sqliteModal");
-        const renderSql = (sql) => {
-          const res = SQLiteDB.executeQuery(sql);
-          const el = document.getElementById("sqliteResultsTable");
-          el.innerHTML = `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-slate-800 text-slate-400">${
-            res.columns.map(c => `<th class="p-2 font-semibold">${c}</th>`).join("")
-          }</tr></thead><tbody class="divide-y divide-slate-800/60">${
-            res.rows.map(r => `<tr>${r.map(v => `<td class="p-2 text-slate-200">${v}</td>`).join("")}</tr>`).join("")
-          }</tbody></table>`;
+        const sModal = document.getElementById("sqliteModal"), sRes = document.getElementById("sqliteResultsTable");
+        const renderSqlTable = (cols, rows) => {
+          sRes.innerHTML = `<table class="w-full text-left border-collapse"><thead><tr class="border-b border-slate-800 text-slate-400">${cols.map(c => `<th class="p-2">${c}</th>`).join("")}</tr></thead><tbody class="divide-y divide-slate-800/60">${rows.map(r => `<tr>${r.map(v => `<td class="p-2 text-slate-200">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
         };
         document.getElementById("openSqliteBtn").addEventListener("click", () => {
-          renderSql("SELECT * FROM assets");
+          renderSqlTable(["ticker", "name", "asset_type", "latest_price", "last_sync_date", "rows"], Object.values(Store.assets).map(a => [a.ticker, a.name, a.asset_type, fmtUsd(a.latest_price), a.last_sync_date || "—", a.total_rows || 0]));
           sModal.classList.remove("hidden");
         });
+        document.getElementById("sqlQueryAssetsBtn").addEventListener("click", () => renderSqlTable(["ticker", "name", "asset_type", "latest_price", "last_sync_date", "rows"], Object.values(Store.assets).map(a => [a.ticker, a.name, a.asset_type, fmtUsd(a.latest_price), a.last_sync_date || "—", a.total_rows || 0])));
+        document.getElementById("sqlQueryTxBtn").addEventListener("click", () => renderSqlTable(["id", "trade_date", "ticker", "action", "shares", "price_per_share", "fees", "notes"], Store.transactions.map(t => [t.id, t.trade_date, t.ticker, t.action, t.shares, fmtUsd(t.price_per_share), fmtUsd(t.fees || 0), t.notes || ""])));
         document.getElementById("closeSqliteModalBtn").addEventListener("click", () => sModal.classList.add("hidden"));
-        document.getElementById("sqlQueryAssetsBtn").addEventListener("click", () => renderSql("SELECT * FROM assets"));
-        document.getElementById("sqlQuerySyncBtn").addEventListener("click", () => renderSql("SELECT * FROM sync_log"));
       }
 
-      // Bootstrap application
-      SQLiteDB.initAndAutoSync();
-      loadUiState();
       bindEventListeners();
-      renderAll();
+      bootstrapFromLocalServer();
     })();
   </script>
 </body>

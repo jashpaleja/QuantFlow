@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-QuantPulse Local SQLite + Yahoo Finance + holding.txt Backend Server
-====================================================================
-Automatically synchronizes saved ETFs and Stocks between:
-  1. `holding.txt` (human-readable persistent watchlist file for testing & reuse)
-  2. `quant_market_data.sqlite` (local relational SQLite database)
-  3. Yahoo Finance (`yfinance`) 10-year daily historical OHLCV data
+QuantPulse Local Investment & Market Analytics App
+==================================================
+A 100% local Python + Flask + SQLite + Yahoo Finance (`yfinance`) web app.
+All market data, watchlist tickers, and buy/sell trade logs stay on your machine:
+  - `quant_market_data.sqlite` : Local SQLite database (`assets`, `daily_prices`, `transactions`)
+  - `holding.txt`              : Persistent watchlist file (TICKER,ASSET_TYPE,NAME)
+  - `transactions.csv`         : Persistent human-readable buy/sell trade ledger
 """
+import csv
 import math
 import os
 import sqlite3
@@ -18,33 +20,41 @@ try:
 except ImportError:
     yf = None
 
-# Absolute paths anchored to the directory containing app.py so it works
-# regardless of which working directory the user launches Python from.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "quant_market_data.sqlite")
 HOLDING_TXT_PATH = os.path.join(BASE_DIR, "holding.txt")
-TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
-INDEX_HTML_PATH = os.path.join(TEMPLATES_DIR, "index.html")
+TRANSACTIONS_CSV_PATH = os.path.join(BASE_DIR, "transactions.csv")
+INDEX_HTML_PATH = os.path.join(BASE_DIR, "index.html")
 
-app = Flask(__name__, template_folder=TEMPLATES_DIR)
-
+app = Flask(__name__)
 _SCHEMA_INITIALIZED = False
 
 
 def utc_today_str():
-    """
-    Returns today's UTC date string (YYYY-MM-DD) using timezone-aware datetime
-    (compatible with Python 3.12+ / 3.13 without deprecation warnings).
-    """
+    """Returns today's UTC date string (YYYY-MM-DD), compatible with Python 3.12+/3.13."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _safe_float(val, default=0.0):
+    """Converts value to float, returning `default` if None or NaN."""
+    try:
+        f = float(val)
+        return default if math.isnan(f) else f
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_int(val, default=0):
+    """Converts value to int, returning `default` if None or NaN."""
+    try:
+        f = float(val)
+        return default if math.isnan(f) else int(f)
+    except (TypeError, ValueError):
+        return default
+
+
 def ensure_db_schema(conn):
-    """
-    Creates the `assets` and `daily_prices` SQLite tables if they do not yet exist.
-    Safe to call on every startup or request so `flask run` and `python app.py`
-    both work reliably.
-    """
+    """Creates SQLite tables (`assets`, `daily_prices`, `transactions`) if they don't exist."""
     global _SCHEMA_INITIALIZED
     if _SCHEMA_INITIALIZED:
         return
@@ -74,15 +84,25 @@ def ensure_db_schema(conn):
             FOREIGN KEY (ticker) REFERENCES assets(ticker) ON DELETE CASCADE
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            trade_date TEXT NOT NULL,
+            ticker TEXT NOT NULL,
+            action TEXT NOT NULL,
+            shares REAL NOT NULL,
+            price_per_share REAL NOT NULL,
+            fees REAL DEFAULT 0.0,
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+    """)
     conn.commit()
     _SCHEMA_INITIALIZED = True
 
 
 def get_db():
-    """
-    Opens and returns a SQLite connection to `quant_market_data.sqlite` with
-    a 30-second lock timeout, `sqlite3.Row` column access, and schema ensured.
-    """
+    """Opens a SQLite connection to `quant_market_data.sqlite` with schema initialized."""
     conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
     ensure_db_schema(conn)
@@ -90,26 +110,19 @@ def get_db():
 
 
 def ensure_holding_txt_exists():
-    """
-    Ensures `holding.txt` exists on disk. If it does not exist yet, creates it
-    with explanatory header comments.
-    """
+    """Creates `holding.txt` if missing."""
     if not os.path.exists(HOLDING_TXT_PATH):
         with open(HOLDING_TXT_PATH, "w", encoding="utf-8") as f:
             f.write(
                 "# QuantPulse Persistent Watchlist File (holding.txt)\n"
-                "# Format: TICKER,ASSET_TYPE,NAME (one holding per line)\n"
+                "# Format: TICKER,ASSET_TYPE,NAME\n"
             )
 
 
 def read_tickers_from_holding_txt():
-    """
-    Reads `holding.txt` line-by-line, ignoring blank lines and `#` comments,
-    and returns a list of dicts: `[{'ticker': ..., 'asset_type': ..., 'name': ...}]`.
-    """
+    """Parses `holding.txt` into a list of `{ticker, asset_type, name}` dicts."""
     ensure_holding_txt_exists()
-    items = []
-    seen = set()
+    items, seen = [], set()
     with open(HOLDING_TXT_PATH, "r", encoding="utf-8") as f:
         for raw_line in f:
             line = raw_line.strip()
@@ -127,19 +140,11 @@ def read_tickers_from_holding_txt():
 
 
 def write_assets_to_holding_txt(conn):
-    """
-    Writes all current holdings from the SQLite `assets` table back to `holding.txt`
-    so `holding.txt` always stays in sync whenever an ETF or Stock is added or removed.
-    """
+    """Mirrors the SQLite `assets` table back to `holding.txt`."""
     rows = conn.execute("SELECT ticker, asset_type, name FROM assets ORDER BY rowid ASC").fetchall()
     lines = [
-        "# =============================================================================",
         "# QuantPulse Persistent Watchlist File (holding.txt)",
-        "# =============================================================================",
-        "# Every ETF or Stock added in the app is automatically saved here so you do not",
-        "# have to re-add them during testing or across code updates.",
         "# Format: TICKER,ASSET_TYPE,NAME",
-        "# =============================================================================",
     ]
     for r in rows:
         lines.append(f"{r['ticker']},{r['asset_type']},{r['name']}")
@@ -147,29 +152,48 @@ def write_assets_to_holding_txt(conn):
         f.write("\n".join(lines) + "\n")
 
 
-def _safe_float(val, default=0.0):
-    """Converts a numeric value to float, returning `default` if NaN or None."""
-    try:
-        f = float(val)
-        return default if math.isnan(f) else f
-    except (TypeError, ValueError):
-        return default
+def write_transactions_to_csv(conn):
+    """Mirrors the SQLite `transactions` table to `transactions.csv` for easy backup/Excel use."""
+    rows = conn.execute(
+        "SELECT id, trade_date, ticker, action, shares, price_per_share, fees, notes FROM transactions ORDER BY trade_date ASC, id ASC"
+    ).fetchall()
+    with open(TRANSACTIONS_CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["id", "trade_date", "ticker", "action", "shares", "price_per_share", "fees", "notes"])
+        for r in rows:
+            writer.writerow([r["id"], r["trade_date"], r["ticker"], r["action"], r["shares"], r["price_per_share"], r["fees"], r["notes"]])
 
 
-def _safe_int(val, default=0):
-    """Converts a numeric value to int, returning `default` if NaN or None."""
-    try:
-        f = float(val)
-        return default if math.isnan(f) else int(f)
-    except (TypeError, ValueError):
-        return default
+def import_transactions_from_csv_if_empty(conn):
+    """Imports existing `transactions.csv` rows into SQLite if the `transactions` table is empty."""
+    count = conn.execute("SELECT COUNT(*) AS c FROM transactions").fetchone()["c"]
+    if count > 0 or not os.path.exists(TRANSACTIONS_CSV_PATH):
+        return
+    with open(TRANSACTIONS_CSV_PATH, "r", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            t_date = (row.get("trade_date") or "").strip()
+            ticker = (row.get("ticker") or "").strip().upper()
+            action = (row.get("action") or "BUY").strip().upper()
+            shares = _safe_float(row.get("shares"), 0.0)
+            price = _safe_float(row.get("price_per_share"), 0.0)
+            fees = _safe_float(row.get("fees"), 0.0)
+            notes = (row.get("notes") or "").strip()
+            if t_date and ticker and shares > 0 and price >= 0:
+                conn.execute(
+                    """
+                    INSERT INTO transactions (trade_date, ticker, action, shares, price_per_share, fees, notes, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (t_date, ticker, action, shares, price, fees, notes, datetime.now(timezone.utc).isoformat()),
+                )
+    conn.commit()
 
 
 def sync_ticker_from_yfinance(conn, ticker):
     """
-    Downloads 10 years of daily OHLCV bars for `ticker` from Yahoo Finance,
-    computes daily percentage returns from close prices, and upserts all rows
-    into the SQLite `daily_prices` table. Also enriches asset name if available.
+    Pulls 10 years of real daily OHLCV bars for `ticker` from Yahoo Finance (`yfinance`),
+    computes daily returns from adjusted close, and stores actual Close prices in SQLite.
     """
     if yf is None:
         return False
@@ -178,43 +202,31 @@ def sync_ticker_from_yfinance(conn, ticker):
         hist = tk.history(period="10y", auto_adjust=False)
         if hist is None or hist.empty:
             return False
-
-        # Try to enrich asset name if currently equal to ticker
-        try:
-            info = tk.fast_info
-            # Keep fast_info lightweight; fallback to existing name
-            _ = info
-        except Exception:
-            pass
-
         cur = conn.cursor()
-        prev_close = None
+        prev_adj = None
         for dt, row in hist.iterrows():
             date_str = dt.strftime("%Y-%m-%d")
             close_px = _safe_float(row.get("Close"), None)
             if close_px is None or close_px <= 0:
                 continue
             adj_px = _safe_float(row.get("Adj Close", close_px), close_px)
-            ret = ((close_px / prev_close) - 1.0) if prev_close else 0.0
-            prev_close = close_px
+            ret = ((adj_px / prev_adj) - 1.0) if prev_adj else 0.0
+            prev_adj = adj_px
             cur.execute("""
                 INSERT OR REPLACE INTO daily_prices
                 (ticker, date, open, high, low, close, adj_close, volume, daily_return)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 ticker, date_str,
-                _safe_float(row.get("Open"), close_px),
-                _safe_float(row.get("High"), close_px),
-                _safe_float(row.get("Low"), close_px),
+                round(_safe_float(row.get("Open"), close_px), 4),
+                round(_safe_float(row.get("High"), close_px), 4),
+                round(_safe_float(row.get("Low"), close_px), 4),
                 round(close_px, 4),
                 round(adj_px, 4),
                 _safe_int(row.get("Volume"), 0),
-                round(ret, 6)
+                round(ret, 6),
             ))
-        cur.execute(
-            "UPDATE assets SET last_sync_date = ? WHERE ticker = ?",
-            (utc_today_str(), ticker)
-        )
+        cur.execute("UPDATE assets SET last_sync_date = ? WHERE ticker = ?", (utc_today_str(), ticker))
         conn.commit()
         return True
     except Exception as exc:
@@ -223,31 +235,20 @@ def sync_ticker_from_yfinance(conn, ticker):
 
 
 def sync_all_assets(conn):
-    """
-    Iterates through all tickers in the SQLite `assets` table and refreshes
-    their 10-year daily price history from Yahoo Finance. Returns a dict
-    mapping each ticker to its sync status boolean.
-    """
-    cur = conn.cursor()
-    tickers = [r["ticker"] for r in cur.execute("SELECT ticker FROM assets ORDER BY rowid ASC").fetchall()]
-    results = {}
-    for t in tickers:
-        results[t] = sync_ticker_from_yfinance(conn, t)
-    return results
+    """Refreshes 10-year daily Yahoo Finance history for all tickers currently in SQLite."""
+    tickers = [r["ticker"] for r in conn.execute("SELECT ticker FROM assets ORDER BY rowid ASC").fetchall()]
+    return {t: sync_ticker_from_yfinance(conn, t) for t in tickers}
 
 
 def fetch_prices_payload(conn, tickers=None):
-    """
-    Reads daily_prices from SQLite for the specified `tickers` (or all assets if None)
-    and formats them as `{ticker: {dates: [...], prices: [...], returns: [...]}}`.
-    """
+    """Returns `{ticker: {dates, prices, returns}}` from SQLite `daily_prices`."""
     if tickers is None:
         tickers = [r["ticker"] for r in conn.execute("SELECT ticker FROM assets ORDER BY rowid ASC").fetchall()]
     payload = {}
     for t in tickers:
         rows = conn.execute(
             "SELECT date, close, daily_return FROM daily_prices WHERE ticker = ? ORDER BY date ASC",
-            (t,)
+            (t,),
         ).fetchall()
         if rows:
             payload[t] = {
@@ -259,18 +260,11 @@ def fetch_prices_payload(conn, tickers=None):
 
 
 def init_and_sync_sqlite():
-    """
-    Initializes the SQLite database tables (`assets` and `daily_prices`), imports any
-    saved ETFs/Stocks from `holding.txt`, and pulls the latest 10-year daily history
-    from Yahoo Finance (`yfinance`) for each ticker.
-    """
+    """Initializes SQLite tables, imports `holding.txt` & `transactions.csv`, and syncs Yahoo Finance."""
     conn = get_db()
-    cur = conn.cursor()
-
-    saved_holdings = read_tickers_from_holding_txt()
     today_str = utc_today_str()
-    for item in saved_holdings:
-        cur.execute(
+    for item in read_tickers_from_holding_txt():
+        conn.execute(
             """
             INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -278,114 +272,55 @@ def init_and_sync_sqlite():
             (item["ticker"], item["name"], item["asset_type"], 0.0, "", today_str),
         )
     conn.commit()
+    import_transactions_from_csv_if_empty(conn)
+
+    # Ensure every ticker referenced in transactions also exists in assets
+    tx_tickers = [r["ticker"] for r in conn.execute("SELECT DISTINCT ticker FROM transactions").fetchall()]
+    for t in tx_tickers:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (t, t, "Stock", 0.0, "", today_str),
+        )
+    conn.commit()
 
     if yf is not None:
         sync_all_assets(conn)
-
     write_assets_to_holding_txt(conn)
+    write_transactions_to_csv(conn)
     conn.close()
 
 
 @app.route("/")
 def index():
-    """
-    Serves the main single-page QuantPulse analytics HTML directly via `send_file`
-    (checking root `index.html` first for GitHub Pages parity, then `templates/index.html`).
-    """
-    root_index = os.path.join(BASE_DIR, "index.html")
-    if os.path.exists(root_index):
-        return send_file(root_index, mimetype="text/html")
+    """Serves the local QuantPulse dashboard HTML directly."""
     if os.path.exists(INDEX_HTML_PATH):
         return send_file(INDEX_HTML_PATH, mimetype="text/html")
-    fallback_path = os.path.join(BASE_DIR, "stock_etf_analytics.html")
-    if os.path.exists(fallback_path):
-        return send_file(fallback_path, mimetype="text/html")
-    return "QuantPulse index.html not found.", 404
+    return "index.html not found.", 404
 
 
 @app.route("/api/health", methods=["GET"])
 def api_health():
-    """Health check endpoint so index.html can auto-detect a live Flask backend (local or Render)."""
-    return jsonify({"status": "ok", "backend": "flask-sqlite-yfinance"})
+    """Health check confirming the local Flask + SQLite + yfinance server is running."""
+    return jsonify({"status": "ok", "backend": "local-flask-sqlite-yfinance"})
 
 
-@app.route("/holding.txt", methods=["GET"])
-def serve_raw_holding_txt():
-    """Serves the raw `holding.txt` file directly so the frontend can fetch it on startup."""
-    ensure_holding_txt_exists()
-    return send_file(HOLDING_TXT_PATH, mimetype="text/plain")
-
-
-@app.route("/api/holding_txt", methods=["GET", "POST"])
-def api_holding_txt():
-    """
-    GET: Returns the raw text and parsed tickers from `holding.txt`.
-    POST: Overwrites `holding.txt` with the updated watchlist from the frontend
-          and synchronizes the SQLite `assets` table + pulls yfinance data.
-    """
-    ensure_holding_txt_exists()
-    if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        content = data.get("content", "")
-        if isinstance(content, str) and content.strip():
-            with open(HOLDING_TXT_PATH, "w", encoding="utf-8") as f:
-                f.write(content)
-        items = read_tickers_from_holding_txt()
-        conn = get_db()
-        today_str = utc_today_str()
-        for item in items:
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (item["ticker"], item["name"], item["asset_type"], 0.0, "", today_str),
-            )
-        conn.commit()
-        if data.get("sync", False) and yf is not None:
-            sync_all_assets(conn)
-        conn.close()
-    with open(HOLDING_TXT_PATH, "r", encoding="utf-8") as f:
-        raw_text = f.read()
-    return jsonify({"status": "ok", "content": raw_text, "holdings": read_tickers_from_holding_txt()})
-
-
-@app.route("/api/assets", methods=["GET"])
-def api_list_assets():
-    """Returns a JSON list of all holdings currently stored in SQLite (auto-seeding from holding.txt if empty)."""
+@app.route("/api/bootstrap", methods=["GET"])
+def api_bootstrap():
+    """Returns all assets, daily_prices, and logged transactions in one fast call."""
     conn = get_db()
-    rows = conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()
-    if not rows:
-        conn.close()
-        init_and_sync_sqlite()
-        conn = get_db()
-        rows = conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()
+    assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
+    tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
+    prices = fetch_prices_payload(conn)
     conn.close()
-    return jsonify([dict(r) for r in rows])
-
-
-@app.route("/api/prices", methods=["GET"])
-def api_get_prices():
-    """
-    Returns historical daily price series from SQLite for all assets or a
-    comma-separated `?tickers=VOO,QQQ` query parameter.
-    """
-    tickers_param = request.args.get("tickers", "").strip()
-    tickers = [t.strip().upper() for t in tickers_param.split(",") if t.strip()] if tickers_param else None
-    conn = get_db()
-    prices = fetch_prices_payload(conn, tickers)
-    conn.close()
-    return jsonify({"status": "ok", "prices": prices})
+    return jsonify({"status": "ok", "assets": assets_rows, "prices": prices, "transactions": tx_rows})
 
 
 @app.route("/api/assets", methods=["POST"])
 def api_add_asset():
-    """
-    Adds or updates an ETF/Stock in the SQLite `assets` table, pulls its 10-year
-    daily price history from Yahoo Finance, optionally refreshes all existing
-    holdings (`sync_all=True` by default), saves `holding.txt`, and returns
-    the updated `assets` and `prices` JSON payload.
-    """
+    """Adds/updates an ETF or Stock, syncs all holdings via yfinance, updates holding.txt, and returns full state."""
     data = request.get_json(silent=True) or {}
     ticker = str(data.get("ticker", "")).strip().upper()
     if not ticker:
@@ -402,8 +337,8 @@ def api_add_asset():
             data.get("asset_type", "ETF"),
             _safe_float(data.get("expense_ratio", 0.0), 0.0),
             data.get("description", ""),
-            utc_today_str()
-        )
+            utc_today_str(),
+        ),
     )
     conn.commit()
     if data.get("sync_all", True):
@@ -412,53 +347,138 @@ def api_add_asset():
         sync_results = {ticker: sync_ticker_from_yfinance(conn, ticker)}
     write_assets_to_holding_txt(conn)
     assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
-    prices_payload = fetch_prices_payload(conn)
+    prices = fetch_prices_payload(conn)
     conn.close()
-    return jsonify({
-        "status": "ok",
-        "ticker": ticker,
-        "sync_results": sync_results,
-        "assets": assets_rows,
-        "prices": prices_payload,
-    })
-
-
-@app.route("/api/sync_all", methods=["POST"])
-def api_sync_all():
-    """
-    Pulls updated 10-year daily historical data from Yahoo Finance for every
-    existing ETF and Stock in SQLite, updates `last_sync_date`, and returns
-    all refreshed `assets` and `prices`.
-    """
-    conn = get_db()
-    sync_results = sync_all_assets(conn)
-    assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
-    prices_payload = fetch_prices_payload(conn)
-    conn.close()
-    return jsonify({
-        "status": "ok",
-        "sync_results": sync_results,
-        "assets": assets_rows,
-        "prices": prices_payload,
-    })
+    return jsonify({"status": "ok", "ticker": ticker, "sync_results": sync_results, "assets": assets_rows, "prices": prices})
 
 
 @app.route("/api/assets/<ticker>", methods=["DELETE"])
 def api_delete_asset(ticker):
-    """
-    Deletes `ticker` from the SQLite `assets` and `daily_prices` tables and updates `holding.txt`.
-    """
+    """Deletes a ticker from SQLite `assets` and `daily_prices` and updates `holding.txt`."""
+    t = ticker.upper()
     conn = get_db()
-    conn.execute("DELETE FROM assets WHERE ticker = ?", (ticker.upper(),))
-    conn.execute("DELETE FROM daily_prices WHERE ticker = ?", (ticker.upper(),))
+    conn.execute("DELETE FROM assets WHERE ticker = ?", (t,))
+    conn.execute("DELETE FROM daily_prices WHERE ticker = ?", (t,))
     conn.commit()
     write_assets_to_holding_txt(conn)
     conn.close()
-    return jsonify({"status": "deleted", "ticker": ticker.upper()})
+    return jsonify({"status": "deleted", "ticker": t})
+
+
+@app.route("/api/sync_all", methods=["POST"])
+def api_sync_all():
+    """Refreshes 10-year Yahoo Finance history for all holdings and returns updated state."""
+    conn = get_db()
+    sync_results = sync_all_assets(conn)
+    assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
+    prices = fetch_prices_payload(conn)
+    conn.close()
+    return jsonify({"status": "ok", "sync_results": sync_results, "assets": assets_rows, "prices": prices})
+
+
+@app.route("/api/transactions", methods=["GET", "POST"])
+def api_transactions():
+    """
+    GET : Returns all logged buy/sell/DRIP transactions ordered newest-first.
+    POST: Logs a new trade, auto-adds & syncs the ticker if new, writes `transactions.csv`,
+          and returns updated transactions, assets, and prices.
+    """
+    conn = get_db()
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        trade_date = str(data.get("trade_date", "")).strip()
+        ticker = str(data.get("ticker", "")).strip().upper()
+        action = str(data.get("action", "BUY")).strip().upper()
+        shares = _safe_float(data.get("shares"), 0.0)
+        price_per_share = _safe_float(data.get("price_per_share"), -1.0)
+        fees = _safe_float(data.get("fees"), 0.0)
+        notes = str(data.get("notes", "")).strip()
+
+        if not trade_date or not ticker or shares <= 0 or price_per_share < 0:
+            conn.close()
+            return jsonify({"error": "Valid trade_date, ticker, shares (>0), and price_per_share (>=0) are required."}), 400
+        if action not in ("BUY", "SELL", "DRIP"):
+            action = "BUY"
+
+        conn.execute(
+            """
+            INSERT INTO transactions (trade_date, ticker, action, shares, price_per_share, fees, notes, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (trade_date, ticker, action, shares, price_per_share, fees, notes, datetime.now(timezone.utc).isoformat()),
+        )
+        # Ensure ticker is tracked in assets and synced from Yahoo Finance
+        exists = conn.execute("SELECT ticker FROM assets WHERE ticker = ?", (ticker,)).fetchone()
+        if not exists:
+            asset_type = data.get("asset_type", "ETF" if ticker in ("VOO", "SPY", "QQQ", "SCHB", "SCHD", "VTI", "VXUS", "TLT", "GLD") else "Stock")
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (ticker, data.get("name", ticker), asset_type, 0.0, "", utc_today_str()),
+            )
+            conn.commit()
+            sync_ticker_from_yfinance(conn, ticker)
+            write_assets_to_holding_txt(conn)
+        else:
+            conn.commit()
+
+        write_transactions_to_csv(conn)
+        assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
+        tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
+        prices = fetch_prices_payload(conn)
+        conn.close()
+        return jsonify({"status": "ok", "transactions": tx_rows, "assets": assets_rows, "prices": prices})
+
+    tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
+    conn.close()
+    return jsonify({"status": "ok", "transactions": tx_rows})
+
+
+@app.route("/api/transactions/<int:tx_id>", methods=["DELETE"])
+def api_delete_transaction(tx_id):
+    """Deletes a logged transaction by ID and updates `transactions.csv`."""
+    conn = get_db()
+    conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+    conn.commit()
+    write_transactions_to_csv(conn)
+    tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
+    conn.close()
+    return jsonify({"status": "deleted", "id": tx_id, "transactions": tx_rows})
+
+
+@app.route("/api/holding_txt", methods=["GET", "POST"])
+def api_holding_txt():
+    """Reads or updates `holding.txt` on disk and syncs SQLite."""
+    ensure_holding_txt_exists()
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        content = data.get("content", "")
+        if isinstance(content, str) and content.strip():
+            with open(HOLDING_TXT_PATH, "w", encoding="utf-8") as f:
+                f.write(content)
+        conn = get_db()
+        today_str = utc_today_str()
+        for item in read_tickers_from_holding_txt():
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (item["ticker"], item["name"], item["asset_type"], 0.0, "", today_str),
+            )
+        conn.commit()
+        if data.get("sync", False):
+            sync_all_assets(conn)
+        conn.close()
+    with open(HOLDING_TXT_PATH, "r", encoding="utf-8") as f:
+        raw_text = f.read()
+    return jsonify({"status": "ok", "content": raw_text})
 
 
 if __name__ == "__main__":
-    print("Initializing SQLite database, reading holding.txt & syncing historical market data...")
+    print("Initializing local SQLite database, reading holding.txt & transactions.csv, and syncing Yahoo Finance...")
     init_and_sync_sqlite()
-    print("Starting QuantPulse server at http://127.0.0.1:5000")
+    print("QuantPulse Local App running at http://127.0.0.1:5000")
     app.run(host="127.0.0.1", port=5000, debug=False)
