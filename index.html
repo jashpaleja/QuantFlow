@@ -467,6 +467,9 @@
       const STORAGE_KEY_UI = "quantpulse_ui_state_v2";
       const STORAGE_KEY_HOLDING_TXT = "holding.txt";
       const STORAGE_KEY_HOLDING_TXT_BACKUP = "quantpulse_holding_txt";
+      // Injected automatically at deploy time from GitHub Secret `CLOUDFLARE_WORKER_URL`
+      // by `.github/workflows/deploy_pages.yml` (stays clean in git).
+      const CLOUDFLARE_WORKER_URL = "__CLOUDFLARE_WORKER_URL__";
       const DEFAULT_WATCHLIST = ["SCHB", "VOO", "QQQ", "SCHD"];
       const TOTAL_HISTORY_DAYS = 2520;
 
@@ -865,13 +868,18 @@
           if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return Promise.resolve(false);
           const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
           const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10y&interval=1d`;
-          const gateways = [
+          const gateways = [];
+          if (CLOUDFLARE_WORKER_URL && CLOUDFLARE_WORKER_URL.trim() && !CLOUDFLARE_WORKER_URL.includes("__CLOUDFLARE_WORKER_URL__")) {
+            const baseWorker = CLOUDFLARE_WORKER_URL.trim().replace(/\/+$/, "");
+            gateways.push({ url: `${baseWorker}/?ticker=${encodeURIComponent(ticker)}&range=10y`, wrapped: false });
+          }
+          gateways.push(
             { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q1)}`, wrapped: true },
             { url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(q1)}`, wrapped: false },
             { url: `https://corsproxy.io/?url=${encodeURIComponent(q1)}`, wrapped: false },
             { url: `https://api.allorigins.win/get?url=${encodeURIComponent(q2)}`, wrapped: true },
             { url: q1, wrapped: false }
-          ];
+          );
           const tryNext = (idx) => {
             if (idx >= gateways.length) {
               if (this.assets[ticker] && !this.daily_prices[ticker]) {

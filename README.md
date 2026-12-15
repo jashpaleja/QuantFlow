@@ -1,26 +1,19 @@
-# QuantPulse — Real Yahoo Finance ETF & Stock Analytics
+# QuantPulse — 100% Free Real Yahoo Finance ETF & Stock Analytics
 
 QuantPulse displays **100% real Yahoo Finance daily historical prices** with zero synthetic or simulated price fallbacks.
 
-## Option 1: Deploy Live on Render (Recommended — Instant Live Add & Sync for Any Ticker)
-1. Push this folder to a GitHub repository.
-2. Go to [render.com](https://render.com), click **New + → Blueprint** (or **Web Service**), and connect your repo.
-3. Render automatically reads `render.yaml` (`pip install -r requirements.txt` and `gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120`).
-4. Once live, typing any stock or ETF in the search bar pulls real 10-year Yahoo Finance data immediately via `yfinance` and refreshes all existing holdings.
+## 100% Free Hosting: GitHub Pages + GitHub Actions + Cloudflare Worker
+1. **GitHub Pages (free frontend):** Push this folder to your GitHub repo's `main` branch and enable **Settings → Pages → Deploy from a branch (`main` / `/ (root)`)**.
+2. **GitHub Actions (free daily `market_data.json`):** In **Settings → Actions → General → Workflow permissions**, enable **Read and write permissions**, then run **Update Yahoo Finance Market Data** once in the **Actions** tab.
+3. **Cloudflare Worker (free live add-any-ticker proxy — 100k reqs/day, no credit card):**
+   - Go to [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Create Worker**.
+   - Paste `cloudflare-worker/worker.js` and click **Deploy**.
+   - Copy your Worker URL (e.g., `https://quantpulse-yf.yourname.workers.dev`) and paste it into `CLOUDFLARE_WORKER_URL` near the top of `index.html`, then commit `index.html` to GitHub.
+   - Now typing **any** new stock or ETF in the search bar pulls live 10-year Yahoo Finance data instantly.
 
-## Option 2: Run Locally with Python + Flask + SQLite
-1. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. Start the local server:
-   ```bash
-   python app.py
-   ```
-3. Open `http://127.0.0.1:5000`.
-
-## Option 3: Static GitHub Pages + GitHub Actions
-1. Push all files (including `.github/workflows/update_market_data.yml` and `scripts/fetch_market_data.py`) to your repo's `main` branch.
-2. In **Settings → Pages**, deploy from **`main`** / **`/ (root)`**.
-3. In **Settings → Actions → General → Workflow permissions**, select **Read and write permissions**.
-4. In the **Actions** tab, run **Update Yahoo Finance Market Data** once. It writes real daily closes into `market_data.json` automatically every weekday after US market close and whenever you update `holding.txt`.
+## Local Mode (Free on Your Machine)
+```bash
+pip install -r requirements.txt
+python app.py
+```
+Open `http://127.0.0.1:5000`.
