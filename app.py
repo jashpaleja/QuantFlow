@@ -303,6 +303,12 @@ def index():
     return "QuantPulse index.html not found.", 404
 
 
+@app.route("/api/health", methods=["GET"])
+def api_health():
+    """Health check endpoint so index.html can auto-detect a live Flask backend (local or Render)."""
+    return jsonify({"status": "ok", "backend": "flask-sqlite-yfinance"})
+
+
 @app.route("/holding.txt", methods=["GET"])
 def serve_raw_holding_txt():
     """Serves the raw `holding.txt` file directly so the frontend can fetch it on startup."""
@@ -346,9 +352,14 @@ def api_holding_txt():
 
 @app.route("/api/assets", methods=["GET"])
 def api_list_assets():
-    """Returns a JSON list of all holdings currently stored in the SQLite `assets` table."""
+    """Returns a JSON list of all holdings currently stored in SQLite (auto-seeding from holding.txt if empty)."""
     conn = get_db()
     rows = conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()
+    if not rows:
+        conn.close()
+        init_and_sync_sqlite()
+        conn = get_db()
+        rows = conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
 

@@ -517,8 +517,11 @@
         isSyncing: false
       };
 
-      /** Detects whether the app is served by the local Flask backend. */
+      let FLASK_BACKEND_ACTIVE = false;
+
+      /** Returns true when connected to a live Flask + SQLite + yfinance backend (local or cloud). */
       function isLocalFlaskBackend() {
+        if (FLASK_BACKEND_ACTIVE) return true;
         try {
           return (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") && window.location.port === "5000";
         } catch (e) {
@@ -724,13 +727,34 @@
           this.logSync("STARTUP_INIT_REAL_DATA_ONLY", Object.keys(this.assets));
           this.persist(true);
 
-          if (isLocalFlaskBackend()) {
-            const label = document.getElementById("backendModeLabel");
-            if (label) label.textContent = "Local Flask + SQLite + Yahoo Finance";
-            this.pullFromFlaskBackend();
-          } else {
+          const startStaticMode = () => {
             HoldingTxtStore.tryFetchDiskHoldingTxt();
-            this.pullFromMarketDataJson().then(() => this.forceUpdateAll(true));
+            this.pullFromMarketDataJson().then((loaded) => {
+              if (!loaded) this.forceUpdateAll(true);
+            });
+          };
+
+          if (isLocalFlaskBackend()) {
+            FLASK_BACKEND_ACTIVE = true;
+            const label = document.getElementById("backendModeLabel");
+            if (label) label.textContent = "Flask + SQLite + Yahoo Finance Connected";
+            this.pullFromFlaskBackend();
+          } else if (typeof fetch === "function" && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+            fetch(window.location.origin + "/api/health", { cache: "no-store" })
+              .then(r => r.ok ? r.json() : Promise.reject())
+              .then(info => {
+                if (info && info.status === "ok") {
+                  FLASK_BACKEND_ACTIVE = true;
+                  const label = document.getElementById("backendModeLabel");
+                  if (label) label.textContent = "Flask + SQLite + Yahoo Finance Connected";
+                  this.pullFromFlaskBackend();
+                } else {
+                  startStaticMode();
+                }
+              })
+              .catch(() => startStaticMode());
+          } else {
+            startStaticMode();
           }
         },
 
