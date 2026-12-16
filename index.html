@@ -542,6 +542,51 @@
         </table>
       </div>
     </section>
+
+    <!-- Section 9: Top 10 Lows (Last 12 Months) -->
+    <section id="sec-12m-lows" class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+      <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-bold text-white">Top 10 Lows — Last 12 Months</h3>
+            <span id="lows12mAlertBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50 shadow-sm">
+              ★ Hit 12M Low in Last 7 Days
+            </span>
+          </div>
+          <p id="lows12mSubtitle" class="text-xs text-slate-400 mt-0.5">Lowest daily closing prices over the last 12 months, ranked from lowest to highest.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <label for="lows12mTickerSelect" class="text-[11px] font-medium text-slate-400">Holding:</label>
+          <select id="lows12mTickerSelect" class="bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none cursor-pointer">
+            <option value="__ACTIVE__">Active Selection</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="lows12mRecentAlertBar" class="hidden mb-3 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3.5 py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-semibold text-amber-300">12M Low Hit in Last 7 Days:</span>
+          <div id="lows12mRecentAlertChips" class="flex items-center gap-1.5 flex-wrap"></div>
+        </div>
+        <span class="text-[11px] text-amber-200/70">Click a ticker to view its Top 10 Lows</span>
+      </div>
+
+      <div class="overflow-x-auto custom-scrollbar border border-slate-800 rounded-xl">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-950 text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2.5 px-3 font-semibold">Rank</th>
+              <th class="py-2.5 px-3 font-semibold">Date</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Low Value (Close)</th>
+              <th class="py-2.5 px-3 font-semibold text-right">vs. Latest Close</th>
+              <th class="py-2.5 px-3 font-semibold text-right">vs. 12M High</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Status / Recency</th>
+            </tr>
+          </thead>
+          <tbody id="lows12mTbody" class="divide-y divide-slate-800/70 text-xs"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <!-- Modal: holding.txt Editor -->
@@ -626,7 +671,8 @@
         timeframe: "1Y",
         mcSimCount: 250,
         editingTxId: null,
-        invChartMode: "pnl"
+        invChartMode: "pnl",
+        lows12mTarget: "__ACTIVE__"
       };
 
       /** Displays an in-page toast notification. */
@@ -852,7 +898,7 @@
        * Computes actual portfolio positions and daily Market Value vs. Cost Basis
        * from logged BUY / SELL / DRIP transactions over the active timeframe.
        */
-      function computeInvestmentsState(filterTickers = null) {
+      function computeInvestmentsState(filterTickers = null, timeframeOverride = null) {
         const txs = [...Store.transactions]
           .filter(tx => !filterTickers || filterTickers.includes(tx.ticker))
           .sort((a, b) => a.trade_date.localeCompare(b.trade_date) || a.id - b.id);
@@ -916,7 +962,7 @@
             const allDates = [...dateSet].sort();
             const firstTxDate = txs[0].trade_date;
             const relevantDates = allDates.filter(d => d >= firstTxDate);
-            const tfCount = getTimeframeDayCount(State.timeframe, allDates);
+            const tfCount = getTimeframeDayCount(timeframeOverride || State.timeframe, allDates);
             const tfStartDate = allDates[Math.max(0, allDates.length - tfCount)];
 
             const runShares = {}, runCost = {}, lastKnownPx = {};
@@ -969,7 +1015,7 @@
        * (uses logged share counts if trades exist for them; otherwise 1 share each of actual price — NEVER $10,000 base).
        */
       function computeCombinedActualSeries(tickers, tf) {
-        const inv = computeInvestmentsState(tickers);
+        const inv = computeInvestmentsState(tickers, tf);
         if (inv.hasTrades && inv.dailyTimeline && inv.dailyTimeline.dates.length >= 2) {
           return {
             dates: inv.dailyTimeline.dates,
@@ -1749,11 +1795,245 @@
             delete Store.daily_prices[t];
             State.multiSelectedTickers = State.multiSelectedTickers.filter(x => x !== t);
             if (State.focusedSingleTicker === t) State.focusedSingleTicker = null;
+            if (State.lows12mTarget === t) State.lows12mTarget = "__ACTIVE__";
             saveUiState();
             renderAll();
             showToast(`Removed ${t} from SQLite & holding.txt.`, "info");
           });
         });
+      }
+
+      function parseYmdUtcMs(ymd) {
+        const [y, m, d] = String(ymd).split("-").map(Number);
+        return Date.UTC(y, m - 1, d);
+      }
+
+      function formatUtcDateYmd(utcMs) {
+        const dt = new Date(utcMs);
+        return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+      }
+
+      function getCalendarCutoffYmd(refYmd, monthsBack = 0, daysBack = 0) {
+        const [y, m, d] = String(refYmd).split("-").map(Number);
+        if (monthsBack > 0 && daysBack === 0) {
+          const totalMonths = (y * 12 + (m - 1)) - monthsBack;
+          const targetY = Math.floor(totalMonths / 12);
+          const targetM = ((totalMonths % 12) + 12) % 12;
+          const lastDayOfMonth = new Date(Date.UTC(targetY, targetM + 1, 0)).getUTCDate();
+          const clampedD = Math.min(d, lastDayOfMonth);
+          return formatUtcDateYmd(Date.UTC(targetY, targetM, clampedD));
+        }
+        return formatUtcDateYmd(Date.UTC(y, m - 1 - monthsBack, d - daysBack));
+      }
+
+      /** Computes Top 10 lowest daily close prices over the last 12 calendar months. */
+      function computeTop10LowsLast12Months(dates, prices) {
+        if (!Array.isArray(dates) || !Array.isArray(prices) || dates.length === 0) return null;
+        const latestDate = dates[dates.length - 1];
+        const refDateYmd = latestDate > TODAY_STR ? latestDate : TODAY_STR;
+        let cutoff12m = getCalendarCutoffYmd(refDateYmd, 12, 0);
+
+        let entries = [];
+        for (let i = 0; i < dates.length; i++) {
+          const px = prices[i];
+          if (dates[i] >= cutoff12m && px != null && isFinite(px)) {
+            entries.push({ date: dates[i], price: Number(px) });
+          }
+        }
+        if (entries.length === 0) {
+          cutoff12m = getCalendarCutoffYmd(latestDate, 12, 0);
+          for (let i = 0; i < dates.length; i++) {
+            const px = prices[i];
+            if (dates[i] >= cutoff12m && px != null && isFinite(px)) {
+              entries.push({ date: dates[i], price: Number(px) });
+            }
+          }
+        }
+        if (entries.length === 0) return null;
+
+        const latestEntry = entries[entries.length - 1];
+        const firstEntry = entries[0];
+        let max12mPrice = entries[0].price;
+        for (const e of entries) {
+          if (e.price > max12mPrice) max12mPrice = e.price;
+        }
+
+        const refMs = parseYmdUtcMs(refDateYmd);
+        const sorted = [...entries].sort((a, b) => (a.price - b.price) || b.date.localeCompare(a.date));
+        const top10 = sorted.slice(0, 10);
+        const minPrice = top10[0].price;
+
+        const rows = top10.map((item, idx) => {
+          const daysAgo = Math.max(0, Math.round((refMs - parseYmdUtcMs(item.date)) / 86400000));
+          const isLast7Days = daysAgo <= 7;
+          const isLowest = item.price === minPrice;
+          const isLowestInLast7Days = isLowest && isLast7Days;
+          const vsLatestPct = latestEntry.price > 0 ? ((item.price - latestEntry.price) / latestEntry.price) * 100 : 0;
+          const vsHighPct = max12mPrice > 0 ? ((item.price - max12mPrice) / max12mPrice) * 100 : 0;
+          return {
+            rank: idx + 1,
+            date: item.date,
+            price: item.price,
+            daysAgo,
+            isLast7Days,
+            isLowest,
+            isLowestInLast7Days,
+            vsLatestPct,
+            vsHighPct
+          };
+        });
+
+        return {
+          rows,
+          minPrice,
+          max12mPrice,
+          latestPrice: latestEntry.price,
+          startDate: firstEntry.date,
+          endDate: latestEntry.date,
+          totalDaysInWindow: entries.length,
+          hitLowestInLast7Days: rows.some(r => r.isLowestInLast7Days)
+        };
+      }
+
+      /** Renders the bottom Top 10 Lows (Last 12 Months) table. */
+      function renderTop10LowsTable(overviewCtx) {
+        const tbody = document.getElementById("lows12mTbody");
+        const selectEl = document.getElementById("lows12mTickerSelect");
+        const subtitleEl = document.getElementById("lows12mSubtitle");
+        const alertBadge = document.getElementById("lows12mAlertBadge");
+        const alertBar = document.getElementById("lows12mRecentAlertBar");
+        const alertChips = document.getElementById("lows12mRecentAlertChips");
+        if (!tbody || !selectEl) return;
+
+        const allTickers = Object.keys(Store.assets);
+        if (State.lows12mTarget !== "__ACTIVE__" && !Store.assets[State.lows12mTarget]) {
+          State.lows12mTarget = "__ACTIVE__";
+        }
+
+        // Detect any holdings that hit their 12-month lowest close within the last 7 days
+        const tickersHitting7dLow = [];
+        allTickers.forEach(t => {
+          const s = Store.daily_prices[t];
+          if (!s || !s.dates || s.dates.length === 0) return;
+          const res = computeTop10LowsLast12Months(s.dates, s.prices);
+          if (res && res.hitLowestInLast7Days) {
+            tickersHitting7dLow.push({ ticker: t, price: res.minPrice, date: res.rows[0].date });
+          }
+        });
+        const low7dSet = new Set(tickersHitting7dLow.map(x => x.ticker));
+
+        // Populate holding selector
+        const prevVal = State.lows12mTarget;
+        selectEl.innerHTML = `<option value="__ACTIVE__">Active Selection</option>` + allTickers.map(t => {
+          const a = Store.assets[t];
+          const suffix = low7dSet.has(t) ? " ★ 7D Low" : "";
+          const label = `${t}${a && a.name && a.name !== t ? " — " + a.name : ""}${suffix}`;
+          return `<option value="${t}">${label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</option>`;
+        }).join("");
+        selectEl.value = prevVal;
+
+        // Render clickable alert strip if any watchlist holding hit its 12M low in the last 7 days
+        if (alertBar && alertChips) {
+          if (tickersHitting7dLow.length > 0) {
+            alertBar.classList.remove("hidden");
+            alertChips.innerHTML = tickersHitting7dLow.map(item => `
+              <button data-low12m-pick="${item.ticker}" type="button" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/50 transition cursor-pointer">
+                ${item.ticker} (${fmtUsd(item.price)} on ${item.date})
+              </button>
+            `).join("");
+            alertChips.querySelectorAll("button[data-low12m-pick]").forEach(btn => {
+              btn.addEventListener("click", () => {
+                State.lows12mTarget = btn.getAttribute("data-low12m-pick");
+                renderTop10LowsTable(overviewCtx);
+              });
+            });
+          } else {
+            alertBar.classList.add("hidden");
+            alertChips.innerHTML = "";
+          }
+        }
+
+        // Resolve target series (override ticker vs. active selection)
+        let targetDates = null;
+        let targetPrices = null;
+        let scopeLabel = "";
+
+        if (State.lows12mTarget !== "__ACTIVE__" && Store.daily_prices[State.lows12mTarget]) {
+          const t = State.lows12mTarget;
+          const s = Store.daily_prices[t];
+          const meta = Store.assets[t];
+          targetDates = s.dates;
+          targetPrices = s.prices;
+          scopeLabel = `${t}${meta && meta.name && meta.name !== t ? ` (${meta.name})` : ""}`;
+        } else if (overviewCtx && overviewCtx.isSingleMode && overviewCtx.activeTicker && Store.daily_prices[overviewCtx.activeTicker]) {
+          const t = overviewCtx.activeTicker;
+          const s = Store.daily_prices[t];
+          const meta = Store.assets[t];
+          targetDates = s.dates;
+          targetPrices = s.prices;
+          scopeLabel = `${t}${meta && meta.name && meta.name !== t ? ` (${meta.name})` : ""}`;
+        } else if (overviewCtx && overviewCtx.selected && overviewCtx.selected.length > 0) {
+          const comb = computeCombinedActualSeries(overviewCtx.selected, "10Y");
+          if (comb && comb.dates && comb.prices) {
+            targetDates = comb.dates;
+            targetPrices = comb.prices;
+            scopeLabel = `${comb.modeLabel} (${overviewCtx.selected.length} Holdings)`;
+          }
+        }
+
+        const result = targetDates && targetPrices ? computeTop10LowsLast12Months(targetDates, targetPrices) : null;
+        if (!result || result.rows.length === 0) {
+          if (alertBadge) alertBadge.classList.add("hidden");
+          if (subtitleEl) subtitleEl.textContent = "Select a holding above or pick a ticker to view its Top 10 lowest daily closes from the last 12 months.";
+          tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-500">No 12-month price data available for the current selection.</td></tr>`;
+          return;
+        }
+
+        if (alertBadge) alertBadge.classList.toggle("hidden", !result.hitLowestInLast7Days);
+        if (subtitleEl) {
+          subtitleEl.textContent = `${scopeLabel} · ${result.startDate} to ${result.endDate} (${result.totalDaysInWindow} trading days) · Daily Close ranked lowest to highest (Top ${result.rows.length})`;
+        }
+
+        tbody.innerHTML = result.rows.map(r => {
+          const rowCls = r.isLowestInLast7Days
+            ? "bg-amber-500/20 hover:bg-amber-500/25 border-l-4 border-l-amber-400 transition"
+            : (r.isLowest ? "bg-indigo-500/10 hover:bg-indigo-500/15 transition" : "hover:bg-slate-800/40 transition");
+
+          const rankBadgeCls = r.isLowestInLast7Days
+            ? "bg-amber-400 text-slate-950 font-extrabold shadow-sm"
+            : (r.rank === 1 ? "bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 font-bold" : "bg-slate-800 text-slate-300 font-semibold");
+
+          let statusHtml = "";
+          if (r.isLowestInLast7Days) {
+            const agoLabel = r.daysAgo === 0 ? "Today" : `${r.daysAgo}d ago`;
+            statusHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/25 text-amber-200 border border-amber-400/60">★ 12M Lowest · Last 7D (${agoLabel})</span>`;
+          } else if (r.isLowest) {
+            statusHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">12M Lowest (${r.daysAgo}d ago)</span>`;
+          } else if (r.isLast7Days) {
+            const agoLabel = r.daysAgo === 0 ? "Today" : `${r.daysAgo}d ago`;
+            statusHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Last 7D (${agoLabel})</span>`;
+          } else {
+            statusHtml = `<span class="text-slate-400 font-mono">${r.daysAgo}d ago</span>`;
+          }
+
+          const vsLatestSign = r.vsLatestPct > 0 ? "+" : "";
+          const vsLatestCls = r.isLowestInLast7Days
+            ? "text-amber-200 font-semibold"
+            : (r.vsLatestPct <= 0 ? "text-emerald-400" : "text-rose-400");
+
+          return `
+            <tr class="${rowCls}">
+              <td class="py-2.5 px-3">
+                <span class="inline-flex items-center justify-center min-w-[28px] px-1.5 py-0.5 rounded-md text-[11px] font-mono ${rankBadgeCls}">#${r.rank}</span>
+              </td>
+              <td class="py-2.5 px-3 font-mono ${r.isLowestInLast7Days ? "text-amber-100 font-bold" : "text-slate-200"}">${r.date}</td>
+              <td class="py-2.5 px-3 text-right font-mono ${r.isLowestInLast7Days ? "text-amber-200 font-extrabold text-sm" : "text-white font-semibold"}">${fmtUsd(r.price)}</td>
+              <td class="py-2.5 px-3 text-right font-mono ${vsLatestCls}">${vsLatestSign}${r.vsLatestPct.toFixed(2)}%</td>
+              <td class="py-2.5 px-3 text-right font-mono text-rose-300">${r.vsHighPct.toFixed(2)}%</td>
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">${statusHtml}</td>
+            </tr>
+          `;
+        }).join("");
       }
 
       function renderAll() {
@@ -1764,6 +2044,7 @@
         renderAnalyticsCharts(ctx);
         renderCorrelationMatrix();
         renderFullHoldingsTable();
+        renderTop10LowsTable(ctx);
       }
 
       function bindEventListeners() {
@@ -1890,6 +2171,14 @@
           const val = Math.min(5000, Math.max(10, parseInt(e.target.value, 10) || 250));
           State.mcSimCount = val; e.target.value = String(val); saveUiState(); renderAll();
         });
+
+        const lowsSelect = document.getElementById("lows12mTickerSelect");
+        if (lowsSelect) {
+          lowsSelect.addEventListener("change", (e) => {
+            State.lows12mTarget = e.target.value || "__ACTIVE__";
+            renderAll();
+          });
+        }
 
         // holding.txt modal
         const hModal = document.getElementById("holdingTxtModal"), hTa = document.getElementById("holdingTxtTextarea");
