@@ -12,7 +12,9 @@ import csv
 import math
 import os
 import sqlite3
-from datetime import datetime, timezone
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 from flask import Flask, jsonify, request, send_file
 
 try:
@@ -28,6 +30,10 @@ INDEX_HTML_PATH = os.path.join(BASE_DIR, "index.html")
 
 app = Flask(__name__)
 _SCHEMA_INITIALIZED = False
+_SYNC_LOCK = threading.Lock()
+_SCHEDULER_STARTED = False
+DAILY_SYNC_INTERVAL_HOURS = 24
+WEEKLY_OVERWRITE_INTERVAL_DAYS = 7
 
 
 def utc_today_str():
@@ -95,6 +101,12 @@ def ensure_db_schema(conn):
             fees REAL DEFAULT 0.0,
             notes TEXT DEFAULT '',
             created_at TEXT NOT NULL
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS sync_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         )
     """)
     conn.commit()
@@ -190,20 +202,67 @@ def import_transactions_from_csv_if_empty(conn):
     conn.commit()
 
 
-def sync_ticker_from_yfinance(conn, ticker):
+def get_sync_meta(conn, key):
+    """Reads a timestamp or value from the `sync_meta` table."""
+    row = conn.execute("SELECT value FROM sync_meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_sync_meta(conn, key, value):
+    """Upserts a key/value entry into `sync_meta`."""
+    conn.execute("INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)", (key, value))
+    conn.commit()
+
+
+def _parse_iso_utc(ts_str):
+    """Parses an ISO-8601 UTC timestamp string safely, returning None on failure."""
+    if not ts_str:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts_str)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def is_weekly_overwrite_due(conn):
+    """Returns True if >= 7 days have elapsed since the last full 10-year overwrite."""
+    last_dt = _parse_iso_utc(get_sync_meta(conn, "last_weekly_overwrite_at"))
+    if last_dt is None:
+        return True
+    return (datetime.now(timezone.utc) - last_dt) >= timedelta(days=WEEKLY_OVERWRITE_INTERVAL_DAYS)
+
+
+def sync_ticker_from_yfinance(conn, ticker, monthly_overwrite=False):
     """
-    Pulls 10 years of real daily OHLCV bars for `ticker` from Yahoo Finance (`yfinance`),
-    computes daily returns from adjusted close, and stores actual Close prices in SQLite.
+    Pulls real daily OHLCV bars for `ticker` from Yahoo Finance (`yfinance`) and
+    upserts (`INSERT OR REPLACE`) into SQLite:
+      - Uses `period="10y"` once for brand-new tickers with no history yet.
+      - Uses `period="1mo"` during the weekly overwrite (or manual Sync All) to overwrite
+        the last 1 month of data for any revised closes/adjustments.
+      - Uses `period="14d"` on routine launch / 24-hour syncs.
     """
     if yf is None:
         return False
     try:
+        existing_rows = conn.execute("SELECT COUNT(*) AS c FROM daily_prices WHERE ticker = ?", (ticker,)).fetchone()["c"]
+        if existing_rows < 30:
+            pull_period = "10y"
+        elif monthly_overwrite:
+            pull_period = "1mo"
+        else:
+            pull_period = "14d"
         tk = yf.Ticker(ticker)
-        hist = tk.history(period="10y", auto_adjust=False)
+        hist = tk.history(period=pull_period, auto_adjust=False)
         if hist is None or hist.empty:
             return False
         cur = conn.cursor()
-        prev_adj = None
+        first_date = hist.index[0].strftime("%Y-%m-%d")
+        prev_row = cur.execute(
+            "SELECT adj_close FROM daily_prices WHERE ticker = ? AND date < ? ORDER BY date DESC LIMIT 1",
+            (ticker, first_date),
+        ).fetchone()
+        prev_adj = float(prev_row["adj_close"]) if (prev_row and prev_row["adj_close"]) else None
         for dt, row in hist.iterrows():
             date_str = dt.strftime("%Y-%m-%d")
             close_px = _safe_float(row.get("Close"), None)
@@ -234,10 +293,53 @@ def sync_ticker_from_yfinance(conn, ticker):
         return False
 
 
-def sync_all_assets(conn):
-    """Refreshes 10-year daily Yahoo Finance history for all tickers currently in SQLite."""
-    tickers = [r["ticker"] for r in conn.execute("SELECT ticker FROM assets ORDER BY rowid ASC").fetchall()]
-    return {t: sync_ticker_from_yfinance(conn, t) for t in tickers}
+def sync_all_assets(conn, monthly_overwrite=None):
+    """
+    Refreshes Yahoo Finance history for all tickers in SQLite under `_SYNC_LOCK`.
+    Automatically overwrites the last 1 month (`1mo`) at least once every 7 days
+    (or when `monthly_overwrite=True`), and otherwise refreshes the recent 14-day window.
+    """
+    with _SYNC_LOCK:
+        do_monthly = is_weekly_overwrite_due(conn) if monthly_overwrite is None else bool(monthly_overwrite)
+        tickers = [r["ticker"] for r in conn.execute("SELECT ticker FROM assets ORDER BY rowid ASC").fetchall()]
+        results = {t: sync_ticker_from_yfinance(conn, t, monthly_overwrite=do_monthly) for t in tickers}
+        now_iso = datetime.now(timezone.utc).isoformat()
+        set_sync_meta(conn, "last_daily_sync_at", now_iso)
+        if do_monthly:
+            set_sync_meta(conn, "last_weekly_overwrite_at", now_iso)
+            print(f"[SYNC] Completed weekly 1-month overwrite for {len(tickers)} holding(s).")
+        else:
+            print(f"[SYNC] Completed daily 14-day overwrite refresh for {len(tickers)} holding(s).")
+        return results
+
+
+def start_background_sync_scheduler():
+    """
+    Starts a daemon background thread that checks every hour whether >= 24 hours
+    have elapsed since the last sync (or >= 7 days since the last full 10y overwrite),
+    and pulls updated Yahoo Finance data automatically while the app remains running.
+    """
+    global _SCHEDULER_STARTED
+    if _SCHEDULER_STARTED:
+        return
+    _SCHEDULER_STARTED = True
+
+    def _loop():
+        while True:
+            time.sleep(3600)
+            try:
+                conn = get_db()
+                last_daily = _parse_iso_utc(get_sync_meta(conn, "last_daily_sync_at"))
+                daily_due = last_daily is None or (datetime.now(timezone.utc) - last_daily) >= timedelta(hours=DAILY_SYNC_INTERVAL_HOURS)
+                weekly_due = is_weekly_overwrite_due(conn)
+                if daily_due or weekly_due:
+                    sync_all_assets(conn, monthly_overwrite=weekly_due)
+                conn.close()
+            except Exception as exc:
+                print(f"[WARN] Background auto-sync check failed: {exc}")
+
+    t = threading.Thread(target=_loop, name="quantpulse-auto-sync", daemon=True)
+    t.start()
 
 
 def fetch_prices_payload(conn, tickers=None):
@@ -314,8 +416,19 @@ def api_bootstrap():
     assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
     tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
     prices = fetch_prices_payload(conn)
+    last_daily_sync = get_sync_meta(conn, "last_daily_sync_at")
+    last_weekly_overwrite = get_sync_meta(conn, "last_weekly_overwrite_at")
     conn.close()
-    return jsonify({"status": "ok", "assets": assets_rows, "prices": prices, "transactions": tx_rows})
+    return jsonify({
+        "status": "ok",
+        "assets": assets_rows,
+        "prices": prices,
+        "transactions": tx_rows,
+        "sync_info": {
+            "last_daily_sync_at": last_daily_sync,
+            "last_weekly_overwrite_at": last_weekly_overwrite,
+        },
+    })
 
 
 @app.route("/api/assets", methods=["POST"])
@@ -367,9 +480,9 @@ def api_delete_asset(ticker):
 
 @app.route("/api/sync_all", methods=["POST"])
 def api_sync_all():
-    """Refreshes 10-year Yahoo Finance history for all holdings and returns updated state."""
+    """Forces a full 10-year Yahoo Finance overwrite for all holdings and returns updated state."""
     conn = get_db()
-    sync_results = sync_all_assets(conn)
+    sync_results = sync_all_assets(conn, monthly_overwrite=True)
     assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
     prices = fetch_prices_payload(conn)
     conn.close()
@@ -436,10 +549,57 @@ def api_transactions():
     return jsonify({"status": "ok", "transactions": tx_rows})
 
 
-@app.route("/api/transactions/<int:tx_id>", methods=["DELETE"])
-def api_delete_transaction(tx_id):
-    """Deletes a logged transaction by ID and updates `transactions.csv`."""
+@app.route("/api/transactions/<int:tx_id>", methods=["PUT", "DELETE"])
+def api_modify_transaction(tx_id):
+    """Updates (PUT) or deletes (DELETE) a logged transaction by ID and syncs `transactions.csv`."""
     conn = get_db()
+    if request.method == "PUT":
+        data = request.get_json(silent=True) or {}
+        trade_date = str(data.get("trade_date", "")).strip()
+        ticker = str(data.get("ticker", "")).strip().upper()
+        action = str(data.get("action", "BUY")).strip().upper()
+        shares = _safe_float(data.get("shares"), 0.0)
+        price_per_share = _safe_float(data.get("price_per_share"), -1.0)
+        fees = _safe_float(data.get("fees"), 0.0)
+        notes = str(data.get("notes", "")).strip()
+
+        if not trade_date or not ticker or shares <= 0 or price_per_share < 0:
+            conn.close()
+            return jsonify({"error": "Valid trade_date, ticker, shares (>0), and price_per_share (>=0) are required."}), 400
+        if action not in ("BUY", "SELL", "DRIP"):
+            action = "BUY"
+
+        conn.execute(
+            """
+            UPDATE transactions
+            SET trade_date = ?, ticker = ?, action = ?, shares = ?, price_per_share = ?, fees = ?, notes = ?
+            WHERE id = ?
+            """,
+            (trade_date, ticker, action, shares, price_per_share, fees, notes, tx_id),
+        )
+        exists = conn.execute("SELECT ticker FROM assets WHERE ticker = ?", (ticker,)).fetchone()
+        if not exists:
+            asset_type = data.get("asset_type", "ETF" if ticker in ("VOO", "SPY", "QQQ", "SCHB", "SCHD", "VTI", "VXUS", "TLT", "GLD") else "Stock")
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO assets (ticker, name, asset_type, expense_ratio, description, last_sync_date)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (ticker, data.get("name", ticker), asset_type, 0.0, "", utc_today_str()),
+            )
+            conn.commit()
+            sync_ticker_from_yfinance(conn, ticker)
+            write_assets_to_holding_txt(conn)
+        else:
+            conn.commit()
+
+        write_transactions_to_csv(conn)
+        assets_rows = [dict(r) for r in conn.execute("SELECT * FROM assets ORDER BY rowid ASC").fetchall()]
+        tx_rows = [dict(r) for r in conn.execute("SELECT * FROM transactions ORDER BY trade_date DESC, id DESC").fetchall()]
+        prices = fetch_prices_payload(conn)
+        conn.close()
+        return jsonify({"status": "updated", "id": tx_id, "transactions": tx_rows, "assets": assets_rows, "prices": prices})
+
     conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
     conn.commit()
     write_transactions_to_csv(conn)
@@ -480,5 +640,6 @@ def api_holding_txt():
 if __name__ == "__main__":
     print("Initializing local SQLite database, reading holding.txt & transactions.csv, and syncing Yahoo Finance...")
     init_and_sync_sqlite()
-    print("QuantPulse Local App running at http://127.0.0.1:5000")
+    start_background_sync_scheduler()
+    print("QuantPulse Local App running at http://127.0.0.1:5000 (auto-syncs every 24h; 1-month overwrite every 7 days)")
     app.run(host="127.0.0.1", port=5000, debug=False)

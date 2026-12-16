@@ -291,9 +291,12 @@
           <label for="txNotes" class="block text-[11px] font-medium text-slate-400 mb-1">Account / Notes</label>
           <input id="txNotes" type="text" placeholder="IRA, Dip buy..." class="w-full bg-slate-900 border border-slate-700 focus:border-emerald-500 rounded-lg px-2.5 py-2 text-xs text-white outline-none" />
         </div>
-        <div>
-          <button type="submit" class="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
+        <div class="flex items-center gap-1.5">
+          <button id="txSubmitBtn" type="submit" class="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
             Log Trade
+          </button>
+          <button id="txCancelEditBtn" type="button" class="hidden py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer">
+            Cancel
           </button>
         </div>
       </form>
@@ -301,9 +304,15 @@
       <!-- My Investments Over Time Chart + Open Positions Table -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 rounded-xl bg-slate-950/60 border border-slate-800 p-4">
-          <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-sm font-bold text-white">Portfolio Market Value vs. Cost Basis ($)</h3>
-            <span class="text-[11px] text-slate-400" id="invChartHint">Log a BUY above to populate</span>
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white" id="invChartTitle">Net Investment Gain / Loss Over Time ($)</h3>
+              <span class="text-[11px] text-slate-400" id="invChartHint">Excludes your own deposits — shows pure investment P&amp;L</span>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]">
+              <button id="invModePnlBtn" type="button" class="px-2 py-1 rounded-md font-semibold bg-emerald-600 text-white cursor-pointer">Net Gain ($)</button>
+              <button id="invModeValBtn" type="button" class="px-2 py-1 rounded-md font-semibold text-slate-400 hover:text-white cursor-pointer">Value vs. Cost</button>
+            </div>
           </div>
           <div class="relative h-64 w-full">
             <canvas id="investmentsOverTimeChart"></canvas>
@@ -339,10 +348,11 @@
               <th class="py-2 px-3">Action</th>
               <th class="py-2 px-3 text-right">Shares</th>
               <th class="py-2 px-3 text-right">Price / Share</th>
+              <th class="py-2 px-3 text-right">Market Close (Day)</th>
               <th class="py-2 px-3 text-right">Fees</th>
               <th class="py-2 px-3 text-right">Total Amount</th>
               <th class="py-2 px-3">Account / Notes</th>
-              <th class="py-2 px-3 text-center">Delete</th>
+              <th class="py-2 px-3 text-center">Actions</th>
             </tr>
           </thead>
           <tbody id="transactionsTbody" class="divide-y divide-slate-800/60"></tbody>
@@ -614,7 +624,9 @@
         multiSelectedTickers: [],
         focusedSingleTicker: null,
         timeframe: "1Y",
-        mcSimCount: 250
+        mcSimCount: 250,
+        editingTxId: null,
+        invChartMode: "pnl"
       };
 
       /** Displays an in-page toast notification. */
@@ -985,33 +997,58 @@
         };
       }
 
-      function computeMetricsFromPrices(prices) {
+      /**
+       * Computes portfolio/asset return, CAGR, volatility, Sharpe, and drawdowns.
+       * When `costBasis` is provided (logged trades), strips out user deposits/withdrawals
+       * using Time-Weighted Return (TWR) so contributing your own cash NEVER inflates return or volatility.
+       */
+      function computeMetricsFromPrices(prices, costBasis = null) {
         if (!prices || prices.length < 2) {
-          return { totalReturn: 0, dollarChange: 0, cagr: 0, vol: 0, sharpe: 0, maxDd: 0, drawdowns: [0], dailyReturns: [0] };
+          return { totalReturn: 0, dollarChange: 0, cagr: 0, vol: 0, sharpe: 0, maxDd: 0, drawdowns: [0], dailyReturns: [0], twrIndex: [1] };
         }
-        const startP = prices[0], endP = prices[prices.length - 1];
-        const totalReturn = startP > 0 ? (endP / startP) - 1 : 0;
-        const dollarChange = endP - startP;
-        const years = Math.max(1 / 252, (prices.length - 1) / 252);
-        const cagr = endP > 0 && startP > 0 ? Math.pow(endP / startP, 1 / years) - 1 : 0;
-
+        const hasCashFlows = Array.isArray(costBasis) && costBasis.length === prices.length;
         const dr = [];
+        const twrIndex = [1.0];
+
         for (let i = 1; i < prices.length; i++) {
-          dr.push(prices[i - 1] > 0 ? (prices[i] / prices[i - 1]) - 1 : 0);
+          let r = 0;
+          if (hasCashFlows) {
+            const prevV = prices[i - 1];
+            const curV = prices[i];
+            const flow = costBasis[i] - costBasis[i - 1]; // positive = user deposited cash, negative = withdrawal
+            const denom = prevV + Math.max(0, flow);
+            r = denom > 0.01 ? (curV - prevV - flow) / denom : 0;
+            // Guard against extreme division artifacts on near-zero balances
+            if (!isFinite(r) || r < -0.95 || r > 5) r = 0;
+          } else {
+            r = prices[i - 1] > 0 ? (prices[i] / prices[i - 1]) - 1 : 0;
+          }
+          dr.push(r);
+          twrIndex.push(twrIndex[twrIndex.length - 1] * (1 + r));
         }
+
+        const totalReturn = twrIndex[twrIndex.length - 1] - 1;
+        const dollarChange = hasCashFlows
+          ? (prices[prices.length - 1] - costBasis[costBasis.length - 1]) - (prices[0] - costBasis[0])
+          : (prices[prices.length - 1] - prices[0]);
+
+        const years = Math.max(1 / 252, (prices.length - 1) / 252);
+        const endIdx = twrIndex[twrIndex.length - 1];
+        const cagr = endIdx > 0 ? Math.pow(endIdx, 1 / years) - 1 : 0;
+
         const mean = dr.reduce((a, b) => a + b, 0) / Math.max(1, dr.length);
         const variance = dr.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / Math.max(1, dr.length - 1);
         const vol = Math.sqrt(Math.max(0, variance)) * Math.sqrt(252);
         const sharpe = vol > 0.0001 ? (cagr - 0.04) / vol : 0;
 
-        let peak = prices[0], maxDd = 0;
-        const drawdowns = prices.map(p => {
-          if (p > peak) peak = p;
-          const dd = peak > 0 ? (p / peak) - 1 : 0;
+        let peak = twrIndex[0], maxDd = 0;
+        const drawdowns = twrIndex.map(val => {
+          if (val > peak) peak = val;
+          const dd = peak > 0 ? (val / peak) - 1 : 0;
           if (dd < maxDd) maxDd = dd;
           return Number((dd * 100).toFixed(2));
         });
-        return { totalReturn, dollarChange, cagr, vol, sharpe, maxDd, drawdowns, dailyReturns: dr };
+        return { totalReturn, dollarChange, cagr, vol, sharpe, maxDd, drawdowns, dailyReturns: dr, twrIndex };
       }
 
       function destroyChart(key) {
@@ -1110,16 +1147,22 @@
           return null;
         }
 
-        const metrics = computeMetricsFromPrices(activeSeries.prices);
+        const metrics = computeMetricsFromPrices(activeSeries.prices, activeSeries.costBasis || null);
         const startP = activeSeries.prices[0], endP = activeSeries.prices[activeSeries.prices.length - 1];
-        document.getElementById("kpiPriceLabel").textContent = isSingleMode ? `${activeTicker} Actual Price` : (activeSeries.costBasis ? "Portfolio Value" : "Combined Actual $");
+        const hasBasis = !isSingleMode && Array.isArray(activeSeries.costBasis);
+        const endBasis = hasBasis ? activeSeries.costBasis[activeSeries.costBasis.length - 1] : null;
+        document.getElementById("kpiPriceLabel").textContent = isSingleMode ? `${activeTicker} Actual Price` : (hasBasis ? "Portfolio Value" : "Combined Actual $");
         document.getElementById("kpiPriceVal").textContent = fmtUsd(endP);
-        document.getElementById("kpiStartEndVal").textContent = `${fmtUsd(startP)} → ${fmtUsd(endP)}`;
+        document.getElementById("kpiStartEndVal").textContent = hasBasis
+          ? `Invested: ${fmtUsd(endBasis)}`
+          : `${fmtUsd(startP)} → ${fmtUsd(endP)}`;
 
         const retEl = document.getElementById("kpiReturnVal");
         retEl.textContent = `${metrics.totalReturn >= 0 ? "+" : ""}${(metrics.totalReturn * 100).toFixed(2)}%`;
         retEl.className = `text-xl font-bold mt-1 ${metrics.totalReturn >= 0 ? "text-emerald-400" : "text-rose-400"}`;
-        document.getElementById("kpiDollarChangeVal").textContent = `${metrics.dollarChange >= 0 ? "+" : ""}${fmtUsd(metrics.dollarChange)}`;
+        document.getElementById("kpiDollarChangeVal").textContent = hasBasis
+          ? `True Gain: ${metrics.dollarChange >= 0 ? "+" : ""}${fmtUsd(metrics.dollarChange)}`
+          : `${metrics.dollarChange >= 0 ? "+" : ""}${fmtUsd(metrics.dollarChange)}`;
         document.getElementById("kpiCagrVal").textContent = `${(metrics.cagr * 100).toFixed(2)}%`;
         document.getElementById("kpiVolVal").textContent = `${(metrics.vol * 100).toFixed(2)}%`;
         document.getElementById("kpiSharpeVal").textContent = metrics.sharpe.toFixed(2);
@@ -1274,18 +1317,30 @@
         const hintEl = document.getElementById("invChartHint");
         if (inv.dailyTimeline && inv.dailyTimeline.dates.length >= 2) {
           hintEl.textContent = `${inv.dailyTimeline.dates.length} trading days tracked`;
+          const isPnlMode = State.invChartMode === "pnl";
+          document.getElementById("invChartTitle").textContent = isPnlMode ? "Net Investment Gain / Loss Over Time ($)" : "Portfolio Market Value vs. Cost Basis ($)";
+          document.getElementById("invModePnlBtn").className = `px-2 py-1 rounded-md font-semibold cursor-pointer ${isPnlMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}`;
+          document.getElementById("invModeValBtn").className = `px-2 py-1 rounded-md font-semibold cursor-pointer ${!isPnlMode ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"}`;
+
+          const pnlSeries = inv.dailyTimeline.values.map((v, idx) => Number((v - inv.dailyTimeline.costBasis[idx]).toFixed(2)));
+          const latestPnl = pnlSeries[pnlSeries.length - 1] || 0;
           const ctx = document.getElementById("investmentsOverTimeChart").getContext("2d");
           const grad = ctx.createLinearGradient(0, 0, 0, 240);
-          grad.addColorStop(0, "rgba(16, 185, 129, 0.28)");
+          grad.addColorStop(0, latestPnl >= 0 ? "rgba(16, 185, 129, 0.28)" : "rgba(244, 63, 94, 0.28)");
           grad.addColorStop(1, "rgba(15, 23, 42, 0.0)");
+
+          const invDatasets = isPnlMode
+            ? [{ label: "Net Gain / Loss ($)", data: pnlSeries, borderColor: latestPnl >= 0 ? "#10b981" : "#f43f5e", backgroundColor: grad, borderWidth: 2, fill: true, pointRadius: 0 }]
+            : [
+                { label: "Market Value ($)", data: inv.dailyTimeline.values, borderColor: "#10b981", backgroundColor: grad, borderWidth: 2, fill: true, pointRadius: 0 },
+                { label: "Cost Basis (Your Money In)", data: inv.dailyTimeline.costBasis, borderColor: "#94a3b8", borderWidth: 1.5, borderDash: [5, 5], fill: false, pointRadius: 0 }
+              ];
+
           chartInstances.invOverTime = new Chart(ctx, {
             type: "line",
             data: {
               labels: inv.dailyTimeline.dates,
-              datasets: [
-                { label: "Market Value ($)", data: inv.dailyTimeline.values, borderColor: "#10b981", backgroundColor: grad, borderWidth: 2, fill: true, pointRadius: 0 },
-                { label: "Cost Basis ($)", data: inv.dailyTimeline.costBasis, borderColor: "#94a3b8", borderWidth: 1.5, borderDash: [5, 5], fill: false, pointRadius: 0 }
-              ]
+              datasets: invDatasets
             },
             options: {
               responsive: true,
@@ -1307,14 +1362,35 @@
 
         // Transactions Ledger Table
         const txTbody = document.getElementById("transactionsTbody");
+        const getMarketCloseOnDate = (ticker, targetDate) => {
+          const s = Store.daily_prices[ticker];
+          if (!s || !s.dates || s.dates.length === 0) return null;
+          let matchedIdx = -1;
+          for (let i = 0; i < s.dates.length; i++) {
+            if (s.dates[i] <= targetDate) matchedIdx = i;
+            else break;
+          }
+          if (matchedIdx < 0) return null;
+          return { price: s.prices[matchedIdx], date: s.dates[matchedIdx], exact: s.dates[matchedIdx] === targetDate };
+        };
+
         if (Store.transactions.length === 0) {
-          txTbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-500">No trades logged yet.</td></tr>`;
+          txTbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-slate-500">No trades logged yet.</td></tr>`;
         } else {
           txTbody.innerHTML = Store.transactions.map(tx => {
             const totalAmt = tx.action === "SELL"
               ? (tx.shares * tx.price_per_share) - (tx.fees || 0)
               : (tx.shares * tx.price_per_share) + (tx.fees || 0);
             const badgeCls = tx.action === "BUY" ? "bg-emerald-500/20 text-emerald-300" : (tx.action === "SELL" ? "bg-rose-500/20 text-rose-300" : "bg-cyan-500/20 text-cyan-300");
+            const mkt = getMarketCloseOnDate(tx.ticker, tx.trade_date);
+            let mktHtml = `<span class="text-slate-500">—</span>`;
+            if (mkt && mkt.price > 0) {
+              const diffPct = ((tx.price_per_share - mkt.price) / mkt.price) * 100;
+              const diffSign = diffPct >= 0 ? "+" : "";
+              const diffCls = tx.action === "SELL" ? (diffPct >= 0 ? "text-emerald-400" : "text-rose-400") : (diffPct <= 0 ? "text-emerald-400" : "text-amber-300");
+              const titleAttr = mkt.exact ? `Yahoo Finance close on ${mkt.date}` : `Nearest prior trading day close (${mkt.date})`;
+              mktHtml = `<span title="${titleAttr}" class="text-slate-200">${fmtUsd(mkt.price)}</span> <span class="text-[10px] ${diffCls}">(${diffSign}${diffPct.toFixed(1)}%)</span>`;
+            }
             return `
               <tr class="hover:bg-slate-800/40">
                 <td class="py-2 px-3 font-mono text-slate-300">${tx.trade_date}</td>
@@ -1322,19 +1398,44 @@
                 <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${tx.action}</span></td>
                 <td class="py-2 px-3 text-right font-mono text-slate-200">${Number(tx.shares).toFixed(4).replace(/\.?0+$/, "")}</td>
                 <td class="py-2 px-3 text-right font-mono text-slate-200">${fmtUsd(tx.price_per_share)}</td>
+                <td class="py-2 px-3 text-right font-mono whitespace-nowrap">${mktHtml}</td>
                 <td class="py-2 px-3 text-right font-mono text-slate-400">${fmtUsd(tx.fees || 0)}</td>
                 <td class="py-2 px-3 text-right font-mono font-semibold text-white">${fmtUsd(totalAmt)}</td>
                 <td class="py-2 px-3 text-slate-400">${tx.notes || "—"}</td>
-                <td class="py-2 px-3 text-center">
+                <td class="py-2 px-3 text-center whitespace-nowrap space-x-1">
+                  <button data-edit-tx="${tx.id}" type="button" class="px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 text-[11px] font-semibold cursor-pointer">Edit</button>
                   <button data-del-tx="${tx.id}" type="button" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[11px] font-semibold cursor-pointer">Delete</button>
                 </td>
               </tr>
             `;
           }).join("");
 
+          txTbody.querySelectorAll("button[data-edit-tx]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-edit-tx"));
+              const tx = Store.transactions.find(x => Number(x.id) === id);
+              if (!tx) return;
+              State.editingTxId = id;
+              document.getElementById("txDate").value = tx.trade_date;
+              document.getElementById("txTicker").value = tx.ticker;
+              document.getElementById("txAction").value = tx.action;
+              document.getElementById("txShares").value = tx.shares;
+              document.getElementById("txPrice").value = tx.price_per_share;
+              document.getElementById("txFees").value = tx.fees || 0;
+              document.getElementById("txNotes").value = tx.notes || "";
+              const submitBtn = document.getElementById("txSubmitBtn");
+              submitBtn.textContent = "Update";
+              submitBtn.className = "flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer";
+              document.getElementById("txCancelEditBtn").classList.remove("hidden");
+              document.getElementById("tradeLogForm").classList.add("ring-2", "ring-indigo-500/50");
+              document.getElementById("tradeLogForm").scrollIntoView({ behavior: "smooth", block: "center" });
+            });
+          });
+
           txTbody.querySelectorAll("button[data-del-tx]").forEach(btn => {
             btn.addEventListener("click", async () => {
               const id = btn.getAttribute("data-del-tx");
+              if (State.editingTxId && Number(id) === State.editingTxId) resetTradeForm();
               try {
                 const r = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
                 if (r.ok) {
@@ -1402,11 +1503,12 @@
         const nDays = activeSeries.dates.length;
         const periodMode = nDays <= 35 ? "weekly" : (nDays <= 320 ? "monthly" : (nDays <= 800 ? "quarterly" : "yearly"));
         const bucketMap = new Map();
+        const perfSeries = metrics.twrIndex && metrics.twrIndex.length === nDays ? metrics.twrIndex : activeSeries.prices;
         for (let i = 0; i < nDays; i++) {
           const d = activeSeries.dates[i];
           const key = periodMode === "weekly" ? `W${Math.floor(i / 5) + 1}` : (periodMode === "monthly" ? d.slice(0, 7) : (periodMode === "quarterly" ? `${d.slice(0, 4)}-Q${Math.ceil(parseInt(d.slice(5, 7), 10) / 3)}` : d.slice(0, 4)));
-          if (!bucketMap.has(key)) bucketMap.set(key, { first: activeSeries.prices[i], last: activeSeries.prices[i], startDate: d });
-          else bucketMap.get(key).last = activeSeries.prices[i];
+          if (!bucketMap.has(key)) bucketMap.set(key, { first: perfSeries[i], last: perfSeries[i], startDate: d });
+          else bucketMap.get(key).last = perfSeries[i];
         }
         const pLabels = [], pVals = [];
         let prevBucketClose = null;
@@ -1702,7 +1804,25 @@
           }
         });
 
-        // Submit Trade Log Form
+        function resetTradeForm() {
+          State.editingTxId = null;
+          document.getElementById("txDate").value = TODAY_STR;
+          document.getElementById("txTicker").value = "";
+          document.getElementById("txAction").value = "BUY";
+          document.getElementById("txShares").value = "";
+          document.getElementById("txPrice").value = "";
+          document.getElementById("txFees").value = "0";
+          document.getElementById("txNotes").value = "";
+          const submitBtn = document.getElementById("txSubmitBtn");
+          submitBtn.textContent = "Log Trade";
+          submitBtn.className = "flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer";
+          document.getElementById("txCancelEditBtn").classList.add("hidden");
+          document.getElementById("tradeLogForm").classList.remove("ring-2", "ring-indigo-500/50");
+        }
+
+        document.getElementById("txCancelEditBtn").addEventListener("click", resetTradeForm);
+
+        // Submit Trade Log Form (Create new trade or Update existing trade)
         document.getElementById("tradeLogForm").addEventListener("submit", async (e) => {
           e.preventDefault();
           const payload = {
@@ -1714,19 +1834,20 @@
             fees: parseFloat(document.getElementById("txFees").value) || 0,
             notes: document.getElementById("txNotes").value.trim()
           };
+          const isEdit = Boolean(State.editingTxId);
+          const url = isEdit ? `/api/transactions/${State.editingTxId}` : "/api/transactions";
+          const method = isEdit ? "PUT" : "POST";
           setSyncingUi(true);
           try {
-            const resp = await fetch("/api/transactions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            const resp = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
             if (!resp.ok) throw new Error("Invalid trade");
             const data = await resp.json();
             applyServerPayload(data);
             if (!State.multiSelectedTickers.includes(payload.ticker)) State.multiSelectedTickers.push(payload.ticker);
             saveUiState();
+            resetTradeForm();
             renderAll();
-            document.getElementById("txShares").value = "";
-            document.getElementById("txPrice").value = "";
-            document.getElementById("txNotes").value = "";
-            showToast(`Logged ${payload.action} ${payload.shares} ${payload.ticker} @ ${fmtUsd(payload.price_per_share)}.`, "success");
+            showToast(`${isEdit ? "Updated" : "Logged"} ${payload.action} ${payload.shares} ${payload.ticker} @ ${fmtUsd(payload.price_per_share)}.`, "success");
           } catch (err) {
             showToast("Could not save trade. Make sure python app.py is running.", "error");
           } finally {
@@ -1735,6 +1856,9 @@
         });
 
         // Export transactions.csv
+        document.getElementById("invModePnlBtn").addEventListener("click", () => { State.invChartMode = "pnl"; renderInvestmentsSection(); });
+        document.getElementById("invModeValBtn").addEventListener("click", () => { State.invChartMode = "value"; renderInvestmentsSection(); });
+
         document.getElementById("exportTxCsvBtn").addEventListener("click", () => {
           const rows = [["trade_date", "ticker", "action", "shares", "price_per_share", "fees", "notes"]];
           Store.transactions.forEach(tx => rows.push([tx.trade_date, tx.ticker, tx.action, tx.shares, tx.price_per_share, tx.fees || 0, (tx.notes || "").replace(/,/g, " ")]));
@@ -1800,6 +1924,11 @@
 
       bindEventListeners();
       bootstrapFromLocalServer();
+
+      // Auto-refresh UI every 24 hours if the browser tab stays open continuously
+      setInterval(() => {
+        bootstrapFromLocalServer();
+      }, 24 * 60 * 60 * 1000);
     })();
   </script>
 </body>
